@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "lenis/dist/lenis.css";
+@import "../styles/tokens.css";
+
+@theme inline {
+  /* Fonts */
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-manrope), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
+
+  /* Semantic Colors */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Brand Palette Utilities */
+  --color-ink-950: var(--color-ink-950);
+  --color-ink-900: var(--color-ink-900);
+  --color-ink-800: var(--color-ink-800);
+  --color-ink-700: var(--color-ink-700);
+  --color-cobalt-700: var(--color-cobalt-700);
+  --color-cobalt-600: var(--color-cobalt-600);
+  --color-cobalt-500: var(--color-cobalt-500);
+  --color-cobalt-200: var(--color-cobalt-200);
+  --color-cobalt-100: var(--color-cobalt-100);
+  --color-cobalt-50: var(--color-cobalt-50);
+  --color-coral-600: var(--color-coral-600);
+  --color-coral-500: var(--color-coral-500);
+  --color-coral-200: var(--color-coral-200);
+  --color-coral-100: var(--color-coral-100);
+  --color-coral-50: var(--color-coral-50);
+  --color-ivory: var(--color-ivory);
+  --color-ivory-soft: var(--color-ivory-soft);
+  --color-stone: var(--color-stone);
+  --color-stone-strong: var(--color-stone-strong);
+
+  /* Aliases for shared primitives */
+  --color-navy-950: var(--color-navy-950);
+  --color-navy-900: var(--color-navy-900);
+  --color-navy-800: var(--color-navy-800);
+  --color-navy-700: var(--color-navy-700);
+  --color-blue-700: var(--color-blue-700);
+  --color-blue-600: var(--color-blue-600);
+  --color-blue-500: var(--color-blue-500);
+  --color-blue-200: var(--color-blue-200);
+  --color-blue-100: var(--color-blue-100);
+  --color-blue-50: var(--color-blue-50);
+  --color-accent-600: var(--color-accent-600);
+  --color-accent-500: var(--color-accent-500);
+  --color-accent-100: var(--color-accent-100);
+  --color-accent-50: var(--color-accent-50);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-muted: var(--bg-surface-muted);
+
+  /* Radii */
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  ::selection {
+    background-color: var(--color-cobalt-100);
+    color: var(--color-ink-950);
+  }
+}
+
+/* SplitText mask helper so masked lines/words/chars clip cleanly */
+.split-mask-line,
+.split-mask-word,
+.split-mask-char {
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: top;
+}
+
+/* Subtle architectural line grid background */
+.bg-architectural-grid {
+  background-image:
+    linear-gradient(to right, rgba(23, 35, 56, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 35, 56, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

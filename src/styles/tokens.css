@@ -1,0 +1,162 @@
+/* ==========================================================================
+   NIPRIX Event Management Design System Tokens
+   Midnight Ink · Warm Ivory · Royal Cobalt · Burnt Coral · Soft Stone
+   ========================================================================== */
+
+:root {
+  /* Core Brand Palette */
+  --color-ink-950: #10192a;
+  --color-ink-900: #172338;
+  --color-ink-800: #22324f;
+  --color-ink-700: #334669;
+
+  --color-cobalt-700: #384ab0;
+  --color-cobalt-600: #465bc5;
+  --color-cobalt-500: #5c70d6;
+  --color-cobalt-200: #cfd7f2;
+  --color-cobalt-100: #e2e7f8;
+  --color-cobalt-50: #eef1fa;
+
+  --color-coral-600: #a85e3e;
+  --color-coral-500: #c77b59;
+  --color-coral-200: #eed4c8;
+  --color-coral-100: #f6e4dc;
+  --color-coral-50: #faf0ec;
+
+  --color-ivory: #f5f2eb;
+  --color-ivory-soft: #faf8f4;
+  --color-stone: #e5e0d7;
+  --color-stone-strong: #d4cec3;
+
+  /* Backward-compatible palette aliases mapped to NIPRIX design tokens */
+  --color-navy-950: var(--color-ink-950);
+  --color-navy-900: var(--color-ink-900);
+  --color-navy-800: var(--color-ink-800);
+  --color-navy-700: var(--color-ink-700);
+  --color-blue-700: var(--color-cobalt-700);
+  --color-blue-600: var(--color-cobalt-600);
+  --color-blue-500: var(--color-cobalt-500);
+  --color-blue-200: var(--color-cobalt-200);
+  --color-blue-100: var(--color-cobalt-100);
+  --color-blue-50: var(--color-cobalt-50);
+  --color-accent-600: var(--color-coral-600);
+  --color-accent-500: var(--color-coral-500);
+  --color-accent-100: var(--color-coral-100);
+  --color-accent-50: var(--color-coral-50);
+
+  /* Semantic Backgrounds & Surfaces */
+  --bg-canvas: var(--color-ivory);
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #efece5;
+  --bg-surface-elevated: #ffffff;
+  --bg-navy-surface: var(--color-ink-900);
+
+  /* Foreground & Text Hierarchy */
+  --text-primary: var(--color-ink-900);
+  --text-secondary: #465166;
+  --text-muted: #6a7487;
+  --text-on-navy: #faf8f4;
+  --text-on-navy-muted: #aeb8cc;
+
+  /* Borders */
+  --border-subtle: var(--color-stone);
+  --border-default: var(--color-stone-strong);
+  --border-strong: rgba(23, 35, 56, 0.28);
+  --border-on-navy: rgba(255, 255, 255, 0.14);
+
+  /* Semantic Status Colors */
+  --status-success-bg: #ecf7f1;
+  --status-success-border: #bce3ce;
+  --status-success-text: #157347;
+
+  --status-info-bg: var(--color-cobalt-50);
+  --status-info-border: var(--color-cobalt-200);
+  --status-info-text: var(--color-cobalt-700);
+
+  --status-warning-bg: var(--color-coral-50);
+  --status-warning-border: var(--color-coral-200);
+  --status-warning-text: var(--color-coral-600);
+
+  --status-error-bg: #fef3f2;
+  --status-error-border: #fecdca;
+  --status-error-text: #b42318;
+
+  --status-active-bg: var(--status-success-bg);
+  --status-active-border: var(--status-success-border);
+  --status-active-text: var(--status-success-text);
+  --status-upcoming-bg: var(--status-info-bg);
+  --status-upcoming-border: var(--status-info-border);
+  --status-upcoming-text: var(--status-info-text);
+  --status-draft-bg: #efece5;
+  --status-draft-border: var(--color-stone);
+  --status-draft-text: var(--text-secondary);
+  --status-completed-bg: var(--color-ivory);
+  --status-completed-border: var(--color-stone-strong);
+  --status-completed-text: var(--color-ink-900);
+  --status-danger-bg: var(--status-error-bg);
+  --status-danger-border: var(--status-error-border);
+  --status-danger-text: var(--status-error-text);
+
+  /* shadcn/ui Semantic Mappings */
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--color-cobalt-600);
+  --primary-foreground: #ffffff;
+  --secondary: var(--bg-surface-muted);
+  --secondary-foreground: var(--color-ink-900);
+  --muted: var(--bg-surface-muted);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--color-cobalt-50);
+  --accent-foreground: var(--color-ink-900);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: var(--border-subtle);
+  --input: var(--border-default);
+  --ring: var(--color-cobalt-600);
+
+  /* Application Shell Dimensions */
+  --sidebar-width: 248px;
+  --header-height: 60px;
+
+  /* Typography Scale & Tracking */
+  --tracking-tightest: -0.04em;
+  --tracking-tight: -0.025em;
+  --tracking-normal: -0.005em;
+  --tracking-wide: 0.06em;
+
+  /* Spacing Rhythm */
+  --space-section-sm: clamp(3.5rem, 6vw, 5rem);
+  --space-section-md: clamp(4.5rem, 8vw, 7rem);
+  --space-section-lg: clamp(6rem, 10vw, 8.5rem);
+  --container-max: 1220px;
+
+  /* Border Radii (refined architectural proportions) */
+  --radius-xs: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-full: 9999px;
+
+  /* Refined Shadows */
+  --shadow-xs: 0 1px 2px rgba(16, 25, 42, 0.04);
+  --shadow-sm:
+    0 1px 2px rgba(16, 25, 42, 0.04),
+    0 3px 10px rgba(16, 25, 42, 0.04);
+  --shadow-md:
+    0 2px 4px rgba(16, 25, 42, 0.04),
+    0 12px 28px -8px rgba(23, 35, 56, 0.08);
+  --shadow-lg:
+    0 4px 12px rgba(16, 25, 42, 0.05),
+    0 24px 48px -12px rgba(23, 35, 56, 0.14);
+
+  /* Subtle Architectural Gradients */
+  --gradient-navy-panel: linear-gradient(155deg, #1d2c48 0%, #10192a 100%);
+  --gradient-ivory-wash: linear-gradient(180deg, #faf8f4 0%, #f5f2eb 100%);
+  --gradient-blue-wash: linear-gradient(180deg, rgba(238, 241, 250, 0.65) 0%, rgba(245, 242, 235, 0) 100%);
+  --gradient-accent-bar: linear-gradient(90deg, #465bc5 0%, #5c70d6 70%, #c77b59 100%);
+}
