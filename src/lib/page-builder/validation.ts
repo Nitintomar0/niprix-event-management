@@ -2,11 +2,13 @@ import { z } from "zod";
 import {
   BUILDER_FONT_KEYS,
   PAGE_BUILDER_TEMPLATE_KEY,
+  PAGE_BUILDER_TEMPLATE_KEYS,
   type AboutSectionContent,
   type BuilderEventContext,
   type BuilderFontKey,
   type BuilderSection,
   type BuilderSectionType,
+  type BuilderTemplateKey,
   type BuilderThemeConfig,
   type ContactSectionContent,
   type FaqsSectionContent,
@@ -386,10 +388,22 @@ export const builderSectionSchema = z.discriminatedUnion("sectionType", [
   }),
 ]);
 
+export function normalizeBuilderTemplateKey(
+  rawTemplateKey: unknown
+): BuilderTemplateKey {
+  if (
+    typeof rawTemplateKey === "string" &&
+    PAGE_BUILDER_TEMPLATE_KEYS.includes(rawTemplateKey as BuilderTemplateKey)
+  ) {
+    return rawTemplateKey as BuilderTemplateKey;
+  }
+  return PAGE_BUILDER_TEMPLATE_KEY;
+}
+
 export const saveLandingPageSchema = z.object({
   eventId: z.string().regex(UUID_REGEX, "Invalid event identifier."),
   pageId: z.string().regex(UUID_REGEX, "Invalid page identifier."),
-  templateKey: z.literal(PAGE_BUILDER_TEMPLATE_KEY),
+  templateKey: z.enum(PAGE_BUILDER_TEMPLATE_KEYS),
   heading: z
     .string()
     .trim()

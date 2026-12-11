@@ -112,6 +112,15 @@ export const FIELD_TYPE_CATALOG: FieldTypeCatalogEntry[] = [
     defaultPlaceholder: "",
     defaultOptions: [],
   },
+  {
+    type: "file",
+    category: "additional",
+    label: "File Upload",
+    description: "Collect PDF documents, IDs, resumes, or images securely",
+    defaultLabel: "Supporting Document",
+    defaultPlaceholder: "",
+    defaultOptions: [],
+  },
 ];
 
 export interface PresetFieldTemplate {
@@ -262,6 +271,11 @@ export function createFieldFromType(
       maxLength: null,
       min: null,
       max: null,
+      allowedFileTypes:
+        fieldType === "file"
+          ? ["application/pdf", "image/jpeg", "image/png", "image/webp"]
+          : null,
+      maxFileSizeMb: fieldType === "file" ? 5 : null,
     },
     sortOrder,
     isEnabled: true,

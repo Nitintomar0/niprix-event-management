@@ -1,5 +1,7 @@
 import { createPublicClient } from "@/lib/supabase/public";
+import { isMissingColumnError } from "@/lib/supabase/schema-compat";
 import { getPublicMediaUrl } from "@/lib/supabase/storage";
+import { normalizeStringArray } from "@/lib/events/media-links";
 import {
   formatEventDateRange,
   pickEventCoverTheme,
@@ -7,6 +9,7 @@ import {
 import {
   extractMediaPathsFromPageData,
   normalizeBuilderSection,
+  normalizeBuilderTemplateKey,
   normalizeBuilderTheme,
 } from "@/lib/page-builder/validation";
 import { normalizeRegistrationField } from "@/lib/registration-form/validation";
@@ -20,7 +23,6 @@ import {
   validateEventSlug,
 } from "@/lib/publishing/slug";
 import {
-  PAGE_BUILDER_TEMPLATE_KEY,
   type BuilderEventContext,
   type BuilderSection,
 } from "@/types/page-builder";
@@ -214,14 +216,56 @@ export async function getPublicEventBySlug(
   const supabase = createPublicClient();
 
   // Select strictly safe public event fields — never expose internal org secrets or PII
-  const { data: eventRow, error: eventError } = await supabase
+  let eventRow: {
+    id: string;
+    organization_id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    category: string;
+    start_at: string;
+    end_at: string;
+    timezone: string;
+    event_mode: string;
+    venue_name: string | null;
+    venue_address: string | null;
+    online_meeting_url?: string | null;
+    promo_video_url?: string | null;
+    gallery_paths?: string[] | null;
+    organizer_name: string;
+    banner_path: string | null;
+    logo_path: string | null;
+    max_capacity: number;
+    registration_start_at: string | null;
+    registration_end_at: string | null;
+    status: string;
+    registration_open: boolean;
+  } | null = null;
+
+  const fullEventRes = await supabase
     .from("events")
     .select(
-      "id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, banner_path, logo_path, max_capacity, registration_start_at, registration_end_at, status, registration_open"
+      "id, organization_id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, online_meeting_url, promo_video_url, gallery_paths, organizer_name, banner_path, logo_path, max_capacity, registration_start_at, registration_end_at, status, registration_open"
     )
     .eq("slug", slug)
     .eq("status", "published")
     .maybeSingle();
+
+  let eventError = fullEventRes.error;
+  eventRow = fullEventRes.data;
+
+  if (eventError && isMissingColumnError(eventError)) {
+    const legacyEventRes = await supabase
+      .from("events")
+      .select(
+        "id, organization_id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, banner_path, logo_path, max_capacity, registration_start_at, registration_end_at, status, registration_open"
+      )
+      .eq("slug", slug)
+      .eq("status", "published")
+      .maybeSingle();
+    eventError = legacyEventRes.error;
+    eventRow = legacyEventRes.data;
+  }
 
   if (eventError) {
     return { ok: false, kind: "database_error" };
@@ -368,10 +412,15 @@ export async function getPublicEventBySlug(
 
   const eventBannerUrl = getPublicMediaUrl(supabase, eventRow.banner_path);
   const eventLogoUrl = getPublicMediaUrl(supabase, eventRow.logo_path);
+  const galleryPaths = normalizeStringArray(eventRow.gallery_paths);
+  const galleryItems = galleryPaths.flatMap((path) => {
+    const url = getPublicMediaUrl(supabase, path);
+    return url ? [{ path, url }] : [];
+  });
 
   const builderEventBase: BuilderEventContext = {
     id: eventRow.id,
-    organizationId: "",
+    organizationId: eventRow.organization_id,
     organizationName,
     organizationLogoUrl: getPublicMediaUrl(supabase, organizationLogoPath),
     name: eventRow.name,
@@ -386,6 +435,9 @@ export async function getPublicEventBySlug(
     eventMode: eventRow.event_mode as "online" | "offline",
     venueName: eventRow.venue_name,
     venueAddress: eventRow.venue_address,
+    onlineMeetingUrl: eventRow.online_meeting_url ?? null,
+    promoVideoUrl: eventRow.promo_video_url ?? null,
+    galleryItems,
     organizerName: eventRow.organizer_name,
     organizerEmail: "",
     organizerPhone: null,
@@ -394,7 +446,7 @@ export async function getPublicEventBySlug(
     eventLogoUrl,
     maxCapacity: eventRow.max_capacity,
     status: eventRow.status as EventLifecycleStatus,
-    coverTheme: pickEventCoverTheme(eventRow.id),
+    coverTheme: pickEventCoverTheme(0),
   };
 
   const theme = normalizeBuilderTheme(pageRes.data.theme, builderEventBase);
@@ -493,7 +545,7 @@ export async function getPublicEventBySlug(
       },
       page: {
         pageId: pageRes.data.id,
-        templateKey: pageRes.data.template_key || PAGE_BUILDER_TEMPLATE_KEY,
+        templateKey: normalizeBuilderTemplateKey(pageRes.data.template_key),
         heading: pageRes.data.heading,
         description: pageRes.data.description ?? "",
         highlights: rawHighlights,

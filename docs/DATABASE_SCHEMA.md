@@ -410,3 +410,39 @@ Immutable answer snapshots captured at registration submission time.
    - Adds `public.registration_email_deliveries` (`pending | sent | failed | not_configured`, RLS owner-SELECT only) for Resend email tracking without rolling back committed seat reservations.
    - Adds `public.registration_rate_limits` storing SHA-256 hashed fingerprints only (zero raw IPs, zero public grants).
    - Provides `submit_public_registration`, `get_public_registration_confirmation`, and `record_registration_email_delivery` (`SECURITY DEFINER`, fixed `search_path = ''`, ordered `FOR UPDATE` locking on `events` then `ticket_categories`).
+
+---
+
+## Forward Bonus & Governance Extensions (`20261211000800` & `20261211000900`)
+
+### 10. Event Media Links, Gallery & Private Form Uploads (`20261211000800_bonus_media_templates_uploads.sql`)
+
+> **Execution Order & Transaction Safety**: All five pending migrations (`20261210000500` → `20261210000600` → `20261211000700` → `20261211000800` → `20261211000900`) are wrapped in outer `BEGIN; ... COMMIT;` transactions with `DO $$` prerequisite and downgrade-prevention checks enforcing strict forward application.
+
+- **`public.events` additive columns**:
+  - `online_meeting_url` (`text`, nullable, `http(s)://` CHECK) — optional meeting/stream link for `online` events.
+  - `promo_video_url` (`text`, nullable, `http(s)://` CHECK) — optional YouTube or Vimeo teaser URL rendered through safe allowlisted embed parsing.
+  - `gallery_paths` (`jsonb`, `NOT NULL DEFAULT '[]'::jsonb`, array CHECK with max 8 items) — ordered event gallery image paths under `organizations/{org_id}/events/{event_id}/`.
+- **Custom Form `'file'` Field Support & Single-Use Upload Verification**:
+  - Extends `registration_fields.field_type` and `registration_answers.field_type` `CHECK` constraints to include `'file'` alongside `short_text .. date`.
+  - Adds partial unique index `registration_answers_unique_file_path_idx` on `((answer ->> 'path')) WHERE field_type = 'file' AND jsonb_typeof(answer) = 'object' AND (answer ->> 'path') IS NOT NULL` to prevent file-path reuse across registrations.
+  - Adds `public.reserve_participant_upload_slot(p_slug, p_event_id, p_requester_fingerprint)` (`SECURITY DEFINER`, `SET search_path = ''`) to mint short-lived, rate-limited single-use `upload_uuid` folders in `public.registration_rate_limits`.
+  - Updates `submit_public_registration` so `'file'` answers safely validate whole integer `sizeBytes` and `maxFileSizeMb` (`1`–`5` MB), verify the object exists in `storage.objects` (`niprix-participant-uploads`) with matching authoritative size & MIME type, reject cross-registration reuse, consume the reserved upload slot (`attempt_count = 2`), and store validated JSONB metadata (`path`, `fileName`, `mimeType`, `sizeBytes`).
+
+### 11. Platform Administration, Moderation, Safety Reports & Audit Logs (`20261211000900_platform_admin_moderation_audit.sql`)
+
+| Table / Extension | Key Columns | Constraints & Purpose |
+|---|---|---|
+| `public.platform_admins` | `user_id` (PK -> `auth.users`), `email`, `role` (`admin \| super_admin`), `is_active`, `created_at` | Manually provisioned global operators (zero public signup). |
+| `public.events` moderation columns | `moderation_status` (`approved \| taken_down`), `moderation_reason`, `moderated_at`, `moderated_by_user_id` | Protected by `BEFORE UPDATE` trigger `trg_events_protect_moderation_columns` requiring active `platform_admins` + `app.admin_rpc = 'true'` (or non-JWT direct SQL superuser), and blocking owners from re-opening `registration_open` while `taken_down`. |
+| `public.organization_status_history` | `id`, `organization_id` (FK), `previous_status`, `new_status`, `reason`, `acted_by_user_id`, `created_at` | Immutable history of admin org activations/suspensions. |
+| `public.event_moderation_logs` | `id`, `event_id` (FK), `action` (`take_down \| restore`), `reason`, `acted_by_user_id`, `created_at` | Immutable log of event takedowns and restorations. |
+| `public.event_reports` | `id`, `event_id` (FK), `reason`, `description`, `requester_fingerprint`, `status` (`open \| reviewed \| resolved \| dismissed`), `moderation_notes`, `reviewed_by_user_id`, `reviewed_at`, `created_at` | Visitor-reported events queued for moderator review. |
+| `public.admin_audit_logs` | `id`, `actor_user_id`, `actor_email`, `action`, `target_type`, `target_id`, `reason`, `metadata` (`jsonb`), `created_at` | Immutable audit ledger across all admin governance actions. |
+
+- **Transactional Governance & Moderation-Aligned Public RPCs (`SECURITY DEFINER`, `SET search_path = ''`)**:
+  - `public.submit_public_event_report(p_slug, p_reason, p_description, p_requester_fingerprint)`
+  - `public.admin_set_organization_status(p_organization_id, p_new_status, p_reason)`
+  - `public.admin_moderate_event(p_event_id, p_action, p_reason)` (resets `app.admin_rpc` immediately after updating `events`)
+  - `public.admin_review_event_report(p_report_id, p_status, p_notes, p_take_down_event)` (enforces `<= 500`-char `p_notes`, requires `status = 'resolved'` for takedown, validates takedown reason `3..500` chars upfront, and rolls back report state atomically if `admin_moderate_event` fails)
+  - Refreshes `get_public_event_ticket_summary`, `can_visitor_upload_registration_file`, `reserve_participant_upload_slot`, and `submit_public_registration` with `moderation_status = 'approved'` and explicit `REVOKE`/`GRANT` statements, while preserving zero-PII pass lookup via `get_public_registration_confirmation` for previously registered attendees.

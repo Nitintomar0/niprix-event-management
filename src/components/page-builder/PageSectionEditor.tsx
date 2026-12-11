@@ -9,6 +9,7 @@ import type {
   BuilderPageState,
   BuilderSection,
   BuilderSelectionTarget,
+  BuilderTemplateKey,
 } from "@/types/page-builder";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ interface PageSectionEditorProps {
       Pick<BuilderPageState, "heading" | "description" | "highlights">
     >
   ) => void;
+  onSelectTemplate: (templateKey: BuilderTemplateKey) => void;
   onUpdateTheme: (patch: Partial<BuilderPageState["theme"]>) => void;
   onUpdateSection: (updated: BuilderSection) => void;
   onMediaUploaded: (path: string, publicUrl: string) => void;
@@ -40,6 +42,7 @@ export function PageSectionEditor({
   selection,
   mediaUrlMap,
   onUpdatePage,
+  onSelectTemplate,
   onUpdateTheme,
   onUpdateSection,
   onMediaUploaded,
@@ -81,6 +84,8 @@ export function PageSectionEditor({
           />
         ) : selection.kind === "appearance" ? (
           <LandingPageAppearanceEditor
+            templateKey={page.templateKey}
+            onSelectTemplate={onSelectTemplate}
             theme={page.theme}
             onChange={onUpdateTheme}
           />

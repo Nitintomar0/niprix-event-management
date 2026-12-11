@@ -2,6 +2,23 @@
 
 import { useState } from "react";
 import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
   ArrowDown,
   ArrowUp,
   Award,
@@ -9,6 +26,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  GripVertical,
   HelpCircle,
   LayoutTemplate,
   Mail,
@@ -43,6 +61,7 @@ interface LandingPageSectionSidebarProps {
   onAddSection: (sectionType: BuilderSectionType) => void;
   onRemoveSection: (sectionId: string) => void;
   onMoveSection: (sectionId: string, direction: "up" | "down") => void;
+  onReorderSections: (activeId: string, overId: string) => void;
   onToggleVisibility: (sectionId: string) => void;
 }
 
@@ -56,6 +75,159 @@ const SECTION_ICONS: Record<BuilderSectionType, React.ComponentType<{ className?
   contact: Mail,
 };
 
+interface SortableSectionRowProps {
+  section: BuilderSection;
+  index: number;
+  total: number;
+  isSelected: boolean;
+  onSelect: (target: BuilderSelectionTarget) => void;
+  onMoveSection: (sectionId: string, direction: "up" | "down") => void;
+  onToggleVisibility: (sectionId: string) => void;
+  onRequestDelete: (section: BuilderSection) => void;
+}
+
+function SortableSectionRow({
+  section,
+  index,
+  total,
+  isSelected,
+  onSelect,
+  onMoveSection,
+  onToggleVisibility,
+  onRequestDelete,
+}: SortableSectionRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: section.id });
+
+  const Icon = SECTION_ICONS[section.sectionType];
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      className={cn(
+        "group rounded-xl border p-2.5 transition-colors",
+        isDragging
+          ? "relative z-20 border-cobalt-600 bg-surface shadow-lg opacity-95"
+          : isSelected
+            ? "border-cobalt-600 bg-cobalt-50/75 shadow-[var(--shadow-xs)]"
+            : "border-[var(--border-subtle)] bg-surface hover:border-[var(--border-default)]"
+      )}
+    >
+      <div className="flex items-start gap-1.5">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag to reorder ${section.title}`}
+          title="Drag to reorder"
+          className="mt-1 inline-flex h-6 w-5 shrink-0 items-center justify-center rounded text-[var(--text-muted)] transition-colors hover:bg-surface-muted hover:text-ink-900 cursor-grab active:cursor-grabbing touch-none"
+        >
+          <GripVertical className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelect({ kind: "section", sectionId: section.id })}
+          className="flex min-w-0 flex-1 items-start gap-2.5 text-left cursor-pointer"
+        >
+          <span
+            className={cn(
+              "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
+              isSelected
+                ? "border-cobalt-200 bg-white text-cobalt-700"
+                : "border-[var(--border-subtle)] bg-surface-muted text-ink-900"
+            )}
+          >
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-ink-900">
+              {section.title}
+            </p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+              <span>{SECTION_METADATA[section.sectionType].label}</span>
+              <span>·</span>
+              <span
+                className={cn(
+                  "font-medium",
+                  section.isVisible
+                    ? "text-[var(--status-success-text)]"
+                    : "text-coral-600"
+                )}
+              >
+                {section.isVisible ? "Visible" : "Hidden"}
+              </span>
+            </p>
+          </div>
+        </button>
+      </div>
+
+      {/* Action Controls */}
+      <div className="mt-2 flex items-center justify-between gap-1 border-t border-[var(--border-subtle)]/70 pt-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onMoveSection(section.id, "up")}
+            disabled={index === 0}
+            aria-label={`Move ${section.title} up`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-ink-900 transition-colors hover:bg-surface-muted disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <ArrowUp className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onMoveSection(section.id, "down")}
+            disabled={index === total - 1}
+            aria-label={`Move ${section.title} down`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-ink-900 transition-colors hover:bg-surface-muted disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <ArrowDown className="h-3 w-3" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onToggleVisibility(section.id)}
+            aria-label={
+              section.isVisible
+                ? `Hide ${section.title}`
+                : `Show ${section.title}`
+            }
+            title={section.isVisible ? "Hide section" : "Show section"}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-[var(--text-secondary)] transition-colors hover:bg-surface-muted hover:text-ink-900 cursor-pointer"
+          >
+            {section.isVisible ? (
+              <Eye className="h-3 w-3" />
+            ) : (
+              <EyeOff className="h-3 w-3 text-coral-600" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onRequestDelete(section)}
+            aria-label={`Remove ${section.title}`}
+            title="Remove section"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-[var(--text-muted)] transition-colors hover:border-[var(--status-error-border)] hover:bg-[var(--status-error-bg)] hover:text-[var(--status-error-text)] cursor-pointer"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LandingPageSectionSidebar({
   sections,
   selection,
@@ -63,11 +235,31 @@ export function LandingPageSectionSidebar({
   onAddSection,
   onRemoveSection,
   onMoveSection,
+  onReorderSections,
   onToggleVisibility,
 }: LandingPageSectionSidebarProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [pendingDeleteSection, setPendingDeleteSection] =
     useState<BuilderSection | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 5 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 140, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      onReorderSections(String(active.id), String(over.id));
+    }
+  };
 
   const canAddMore = sections.length < MAX_PAGE_SECTIONS;
 
@@ -116,7 +308,7 @@ export function LandingPageSectionSidebar({
               Page Sections ({sections.length})
             </p>
             <p className="text-[11px] text-[var(--text-muted)]">
-              Order, toggle, or edit content
+              Drag handle or use arrows to reorder
             </p>
           </div>
           <Button
@@ -154,117 +346,36 @@ export function LandingPageSectionSidebar({
               </Button>
             </div>
           ) : (
-            sections.map((section, index) => {
-              const Icon = SECTION_ICONS[section.sectionType];
-              const isSelected =
-                selection.kind === "section" &&
-                selection.sectionId === section.id;
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={sections.map((section) => section.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                {sections.map((section, index) => {
+                  const isSelected =
+                    selection.kind === "section" &&
+                    selection.sectionId === section.id;
 
-              return (
-                <div
-                  key={section.id}
-                  className={cn(
-                    "group rounded-xl border p-2.5 transition-colors",
-                    isSelected
-                      ? "border-cobalt-600 bg-cobalt-50/75 shadow-[var(--shadow-xs)]"
-                      : "border-[var(--border-subtle)] bg-surface hover:border-[var(--border-default)]"
-                  )}
-                >
-                  <div className="flex items-start gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSelect({ kind: "section", sectionId: section.id })
-                      }
-                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left cursor-pointer"
-                    >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
-                          isSelected
-                            ? "border-cobalt-200 bg-white text-cobalt-700"
-                            : "border-[var(--border-subtle)] bg-surface-muted text-ink-900"
-                        )}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-ink-900">
-                          {section.title}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
-                          <span>{SECTION_METADATA[section.sectionType].label}</span>
-                          <span>·</span>
-                          <span
-                            className={cn(
-                              "font-medium",
-                              section.isVisible
-                                ? "text-[var(--status-success-text)]"
-                                : "text-coral-600"
-                            )}
-                          >
-                            {section.isVisible ? "Visible" : "Hidden"}
-                          </span>
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-
-                  {/* Action Controls */}
-                  <div className="mt-2 flex items-center justify-between gap-1 border-t border-[var(--border-subtle)]/70 pt-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onMoveSection(section.id, "up")}
-                        disabled={index === 0}
-                        aria-label={`Move ${section.title} up`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-ink-900 transition-colors hover:bg-surface-muted disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onMoveSection(section.id, "down")}
-                        disabled={index === sections.length - 1}
-                        aria-label={`Move ${section.title} down`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-ink-900 transition-colors hover:bg-surface-muted disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onToggleVisibility(section.id)}
-                        aria-label={
-                          section.isVisible
-                            ? `Hide ${section.title}`
-                            : `Show ${section.title}`
-                        }
-                        title={section.isVisible ? "Hide section" : "Show section"}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-[var(--text-secondary)] transition-colors hover:bg-surface-muted hover:text-ink-900 cursor-pointer"
-                      >
-                        {section.isVisible ? (
-                          <Eye className="h-3 w-3" />
-                        ) : (
-                          <EyeOff className="h-3 w-3 text-coral-600" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteSection(section)}
-                        aria-label={`Remove ${section.title}`}
-                        title="Remove section"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-[var(--text-muted)] transition-colors hover:border-[var(--status-error-border)] hover:bg-[var(--status-error-bg)] hover:text-[var(--status-error-text)] cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+                  return (
+                    <SortableSectionRow
+                      key={section.id}
+                      section={section}
+                      index={index}
+                      total={sections.length}
+                      isSelected={isSelected}
+                      onSelect={onSelect}
+                      onMoveSection={onMoveSection}
+                      onToggleVisibility={onToggleVisibility}
+                      onRequestDelete={setPendingDeleteSection}
+                    />
+                  );
+                })}
+              </SortableContext>
+            </DndContext>
           )}
         </div>
       </div>
@@ -275,7 +386,7 @@ export function LandingPageSectionSidebar({
           <DialogHeader>
             <DialogTitle className="text-lg">Add Landing Page Section</DialogTitle>
             <DialogDescription>
-              Choose a section block to append to your NIPRIX Modern Event page.
+              Choose a section block to append to your event landing page.
             </DialogDescription>
           </DialogHeader>
 

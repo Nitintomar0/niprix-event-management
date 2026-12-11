@@ -30,6 +30,7 @@ import {
   Trash2,
   User,
   Users,
+  Video,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
@@ -71,6 +72,11 @@ import {
 } from "@/components/ui/dialog";
 import { EventStatusBadge } from "@/components/dashboard/EventStatusBadge";
 import { EventMediaUpload } from "@/components/events/EventMediaUpload";
+import {
+  EventGalleryUpload,
+  type GalleryDraftEntry,
+} from "@/components/events/EventGalleryUpload";
+import { parsePromoVideoEmbed } from "@/lib/events/media-links";
 import { cn } from "@/lib/utils";
 
 interface EventFormProps {
@@ -103,6 +109,7 @@ export function EventForm({
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
 
   const [savedBannerPath, setSavedBannerPath] = useState<string | null>(
     initialEvent?.bannerPath ?? null
@@ -115,6 +122,17 @@ export function EventForm({
   );
   const [savedLogoUrl, setSavedLogoUrl] = useState<string | null>(
     initialEvent?.logoUrl ?? null
+  );
+  const [savedGalleryItems, setSavedGalleryItems] = useState<
+    Array<{ path: string; url: string }>
+  >(initialEvent?.galleryItems ?? []);
+  const [galleryItems, setGalleryItems] = useState<GalleryDraftEntry[]>(() =>
+    (initialEvent?.galleryItems ?? []).map((item) => ({
+      kind: "existing",
+      id: `existing-${item.path}`,
+      path: item.path,
+      url: item.url,
+    }))
   );
   const [removeExistingBanner, setRemoveExistingBanner] = useState(false);
   const [removeExistingLogo, setRemoveExistingLogo] = useState(false);
@@ -161,6 +179,8 @@ export function EventForm({
       eventMode: initialEvent?.eventMode ?? "offline",
       venueName: initialEvent?.venueName ?? "",
       venueAddress: initialEvent?.venueAddress ?? "",
+      onlineMeetingUrl: initialEvent?.onlineMeetingUrl ?? "",
+      promoVideoUrl: initialEvent?.promoVideoUrl ?? "",
       organizerName:
         initialEvent?.organizerName ??
         organizationDefaults?.organizationName ??
@@ -199,6 +219,26 @@ export function EventForm({
     name: "maxCapacity",
     defaultValue: "100",
   });
+  const watchedPromoVideoUrl = useWatch({
+    control,
+    name: "promoVideoUrl",
+    defaultValue: initialEvent?.promoVideoUrl ?? "",
+  });
+  const promoVideoPreview = useMemo(() => {
+    if (!watchedPromoVideoUrl?.trim()) return null;
+    return parsePromoVideoEmbed(watchedPromoVideoUrl);
+  }, [watchedPromoVideoUrl]);
+
+  const removedExistingGalleryPaths = useMemo(() => {
+    const activeExistingPaths = new Set(
+      galleryItems
+        .filter((entry): entry is Extract<GalleryDraftEntry, { kind: "existing" }> => entry.kind === "existing")
+        .map((entry) => entry.path)
+    );
+    return savedGalleryItems
+      .map((item) => item.path)
+      .filter((path) => !activeExistingPaths.has(path));
+  }, [galleryItems, savedGalleryItems]);
 
   // Resolve browser IANA timezone after mount on create mode to avoid SSR hydration mismatch.
   useEffect(() => {
@@ -245,6 +285,18 @@ export function EventForm({
         setLogoError(null);
       }
     }
+    for (const entry of galleryItems) {
+      if (entry.kind === "new") {
+        const check = validateMediaFile(entry.file, "event gallery image");
+        if (!check.valid) {
+          setGalleryError(
+            `${entry.file.name}: ${check.error ?? "Invalid gallery image."}`
+          );
+          valid = false;
+          break;
+        }
+      }
+    }
     return valid;
   };
 
@@ -256,12 +308,17 @@ export function EventForm({
   const uploadPendingMediaForCreatedEvent = async (
     eventId: string,
     pendingBanner: File | null,
-    pendingLogo: File | null
+    pendingLogo: File | null,
+    pendingGallery: GalleryDraftEntry[]
   ) => {
     setFormError(null);
     setCleanupWarning(null);
 
-    if (!pendingBanner && !pendingLogo) {
+    const hasPendingGalleryFiles = pendingGallery.some(
+      (entry) => entry.kind === "new"
+    );
+
+    if (!pendingBanner && !pendingLogo && !hasPendingGalleryFiles) {
       setStage("created_success");
       router.refresh();
       return;
@@ -272,8 +329,10 @@ export function EventForm({
 
     let uploadedBannerPath: string | undefined;
     let uploadedLogoPath: string | undefined;
+    const uploadedGalleryByEntryId = new Map<string, string>();
     let bannerFailed = false;
     let logoFailed = false;
+    let galleryFailed = false;
     let dbPersisted = false;
 
     try {
@@ -309,15 +368,69 @@ export function EventForm({
         }
       }
 
-      const newlyUploadedPaths = [uploadedBannerPath, uploadedLogoPath].filter(
-        (path): path is string => Boolean(path)
+      if (hasPendingGalleryFiles) {
+        for (const entry of pendingGallery) {
+          if (entry.kind !== "new") continue;
+          const res = await uploadEventMedia(
+            supabase,
+            eventId,
+            "gallery",
+            entry.file
+          );
+          if (res.path) {
+            uploadedGalleryByEntryId.set(entry.id, res.path);
+          } else {
+            galleryFailed = true;
+            setGalleryError(
+              res.error ?? `Failed to upload ${entry.file.name}.`
+            );
+          }
+        }
+        if (!galleryFailed) {
+          setGalleryError(null);
+        }
+      }
+
+      const nextGalleryEntries: GalleryDraftEntry[] = pendingGallery.map(
+        (entry) => {
+          if (entry.kind === "existing") return entry;
+          const uploadedPath = uploadedGalleryByEntryId.get(entry.id);
+          if (!uploadedPath) return entry;
+          const url = getPublicMediaUrl(supabase, uploadedPath) ?? "";
+          return {
+            kind: "existing",
+            id: `existing-${uploadedPath}`,
+            path: uploadedPath,
+            url,
+          };
+        }
       );
+
+      const persistedGalleryPaths = nextGalleryEntries
+        .filter(
+          (entry): entry is Extract<GalleryDraftEntry, { kind: "existing" }> =>
+            entry.kind === "existing"
+        )
+        .map((entry) => entry.path);
+
+      const newlyUploadedGalleryPaths = Array.from(
+        uploadedGalleryByEntryId.values()
+      );
+      const newlyUploadedPaths = [
+        uploadedBannerPath,
+        uploadedLogoPath,
+        ...newlyUploadedGalleryPaths,
+      ].filter((path): path is string => Boolean(path));
 
       if (newlyUploadedPaths.length > 0) {
         const persistRes = await updateEventMediaPathAction({
           eventId,
           bannerPath: uploadedBannerPath,
           logoPath: uploadedLogoPath,
+          galleryPaths:
+            newlyUploadedGalleryPaths.length > 0
+              ? persistedGalleryPaths
+              : undefined,
         });
 
         if (!persistRes.ok) {
@@ -364,14 +477,26 @@ export function EventForm({
           setSavedLogoPath(uploadedLogoPath);
           setSavedLogoUrl(getPublicMediaUrl(supabase, uploadedLogoPath));
         }
+
+        if (newlyUploadedGalleryPaths.length > 0) {
+          setGalleryItems(nextGalleryEntries);
+          setSavedGalleryItems(
+            nextGalleryEntries
+              .filter(
+                (entry): entry is Extract<GalleryDraftEntry, { kind: "existing" }> =>
+                  entry.kind === "existing"
+              )
+              .map((entry) => ({ path: entry.path, url: entry.url }))
+          );
+        }
       }
 
-      if (bannerFailed || logoFailed) {
+      if (bannerFailed || logoFailed || galleryFailed) {
         setStage("media_retry");
         setFormError(
           newlyUploadedPaths.length > 0
-            ? "Your draft event and the completed image were saved, but the remaining image upload failed and is preserved below for retry."
-            : "Your draft event was created, but image upload failed. Your selected image(s) have been preserved so you can retry below."
+            ? "Your draft event and the completed image(s) were saved, but one or more remaining uploads failed and are preserved below for retry."
+            : "Your draft event was created, but media upload failed. Your selected file(s) have been preserved so you can retry below."
         );
         return;
       }
@@ -379,9 +504,11 @@ export function EventForm({
       setStage("created_success");
       router.refresh();
     } catch {
-      const newlyUploadedPaths = [uploadedBannerPath, uploadedLogoPath].filter(
-        (path): path is string => Boolean(path)
-      );
+      const newlyUploadedPaths = [
+        uploadedBannerPath,
+        uploadedLogoPath,
+        ...Array.from(uploadedGalleryByEntryId.values()),
+      ].filter((path): path is string => Boolean(path));
 
       if (!dbPersisted && newlyUploadedPaths.length > 0) {
         try {
@@ -402,7 +529,7 @@ export function EventForm({
         }
       }
 
-      if (!dbPersisted || bannerFailed || logoFailed) {
+      if (!dbPersisted || bannerFailed || logoFailed || galleryFailed) {
         setStage("media_retry");
         setFormError(
           "Your draft event is saved, but an unexpected network or server error interrupted media upload. Retry uploading the remaining media below."
@@ -423,7 +550,8 @@ export function EventForm({
       await uploadPendingMediaForCreatedEvent(
         createdEvent.id,
         bannerFile,
-        logoFile
+        logoFile,
+        galleryItems
       );
       return;
     }
@@ -451,6 +579,11 @@ export function EventForm({
           values.eventMode === "offline" ? values.venueName.trim() : null,
         venueAddress:
           values.eventMode === "offline" ? values.venueAddress.trim() : null,
+        onlineMeetingUrl:
+          values.eventMode === "online"
+            ? values.onlineMeetingUrl.trim() || null
+            : null,
+        promoVideoUrl: values.promoVideoUrl.trim() || null,
         organizerName: values.organizerName.trim(),
         organizerEmail: values.organizerEmail.trim(),
         organizerPhone: values.organizerPhone.trim() || null,
@@ -476,11 +609,15 @@ export function EventForm({
 
       const newEvent = { id: createRes.eventId, slug: createRes.slug };
       setCreatedEvent(newEvent);
+      if (createRes.bonusFieldsWarning) {
+        setCleanupWarning(createRes.bonusFieldsWarning);
+      }
 
       await uploadPendingMediaForCreatedEvent(
         newEvent.id,
         bannerFile,
-        logoFile
+        logoFile,
+        galleryItems
       );
     } catch {
       setStage("idle");
@@ -513,10 +650,15 @@ export function EventForm({
 
     let nextBannerPath: string | null | undefined = undefined;
     let nextLogoPath: string | null | undefined = undefined;
+    let nextGalleryItemsResolved: Array<{ path: string; url: string }> =
+      savedGalleryItems;
     let dbCommitted = false;
 
     try {
-      if (bannerFile || logoFile) {
+      const hasNewGalleryFiles = galleryItems.some(
+        (entry) => entry.kind === "new"
+      );
+      if (bannerFile || logoFile || hasNewGalleryFiles) {
         setStage("uploading_media");
       }
 
@@ -584,6 +726,69 @@ export function EventForm({
         oldPathsToDelete.push(savedLogoPath);
       }
 
+      if (hasNewGalleryFiles) {
+        const resolvedList: Array<{ path: string; url: string }> = [];
+        for (const entry of galleryItems) {
+          if (entry.kind === "existing") {
+            resolvedList.push({ path: entry.path, url: entry.url });
+            continue;
+          }
+          const uploadRes = await uploadEventMedia(
+            supabase,
+            initialEvent.id,
+            "gallery",
+            entry.file
+          );
+          if (!uploadRes.path) {
+            if (newlyUploadedPaths.length > 0) {
+              try {
+                const cleanupRes = await removeStorageMediaObjects(
+                  supabase,
+                  initialEvent.id,
+                  newlyUploadedPaths
+                );
+                if (!cleanupRes.ok) {
+                  setCleanupWarning(
+                    "A gallery upload failed and earlier newly uploaded image(s) could not be removed from Storage."
+                  );
+                }
+              } catch {
+                setCleanupWarning(
+                  "A gallery upload failed and cleanup of newly uploaded image(s) encountered an error."
+                );
+              }
+            }
+            setStage("idle");
+            setGalleryError(
+              uploadRes.error ?? `Failed to upload ${entry.file.name}.`
+            );
+            setFormError(
+              uploadRes.error ?? "Event gallery image upload failed."
+            );
+            return;
+          }
+          newlyUploadedPaths.push(uploadRes.path);
+          resolvedList.push({
+            path: uploadRes.path,
+            url: getPublicMediaUrl(supabase, uploadRes.path) ?? "",
+          });
+        }
+        nextGalleryItemsResolved = resolvedList;
+      } else {
+        nextGalleryItemsResolved = galleryItems
+          .filter(
+            (entry): entry is Extract<GalleryDraftEntry, { kind: "existing" }> =>
+              entry.kind === "existing"
+          )
+          .map((entry) => ({ path: entry.path, url: entry.url }));
+      }
+
+      for (const removedPath of removedExistingGalleryPaths) {
+        oldPathsToDelete.push(removedPath);
+      }
+
+      const nextGalleryPaths = nextGalleryItemsResolved.map((item) => item.path);
+
       setStage("saving_event");
 
       const updateRes = await updateEventAction({
@@ -599,6 +804,12 @@ export function EventForm({
           values.eventMode === "offline" ? values.venueName.trim() : null,
         venueAddress:
           values.eventMode === "offline" ? values.venueAddress.trim() : null,
+        onlineMeetingUrl:
+          values.eventMode === "online"
+            ? values.onlineMeetingUrl.trim() || null
+            : null,
+        promoVideoUrl: values.promoVideoUrl.trim() || null,
+        galleryPaths: nextGalleryPaths,
         organizerName: values.organizerName.trim(),
         organizerEmail: values.organizerEmail.trim(),
         organizerPhone: values.organizerPhone.trim() || null,
@@ -660,6 +871,16 @@ export function EventForm({
       setLogoFile(null);
       setRemoveExistingBanner(false);
       setRemoveExistingLogo(false);
+      setSavedGalleryItems(nextGalleryItemsResolved);
+      setGalleryItems(
+        nextGalleryItemsResolved.map((item) => ({
+          kind: "existing",
+          id: `existing-${item.path}`,
+          path: item.path,
+          url: item.url,
+        }))
+      );
+      setGalleryError(null);
 
       // Remove old replaced/removed media ONLY after DB references updated.
       // Cleanup failures must not discard the committed DB update or delete new media.
@@ -776,8 +997,11 @@ export function EventForm({
     setSavedLogoPath(null);
     setSavedBannerUrl(null);
     setSavedLogoUrl(null);
+    setSavedGalleryItems([]);
+    setGalleryItems([]);
     setBannerError(null);
     setLogoError(null);
+    setGalleryError(null);
     setFormError(null);
     setCleanupWarning(null);
     setStage("idle");
@@ -801,6 +1025,8 @@ export function EventForm({
       eventMode: "offline",
       venueName: "",
       venueAddress: "",
+      onlineMeetingUrl: "",
+      promoVideoUrl: "",
       organizerName: organizationDefaults?.organizationName ?? "",
       organizerEmail: organizationDefaults?.email ?? "",
       organizerPhone: organizationDefaults?.phone ?? "",
@@ -905,7 +1131,8 @@ export function EventForm({
                         void uploadPendingMediaForCreatedEvent(
                           createdEvent.id,
                           bannerFile,
-                          logoFile
+                          logoFile,
+                          galleryItems
                         )
                       }
                     >
@@ -1276,9 +1503,38 @@ export function EventForm({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border border-[var(--border-subtle)] bg-ivory-soft px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-                  Online event selected — physical venue fields are hidden and
-                  stored as empty.
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-ivory-soft/70 p-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="event-online-meeting-url"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-ink-900"
+                    >
+                      <Globe className="h-3.5 w-3.5 text-cobalt-700" />
+                      Online Meeting / Stream URL{" "}
+                      <span className="font-normal text-[var(--text-muted)]">
+                        (Optional)
+                      </span>
+                    </label>
+                    <Input
+                      id="event-online-meeting-url"
+                      type="url"
+                      placeholder="https://meet.google.com/... or https://zoom.us/j/..."
+                      disabled={isBusy || stage === "media_retry"}
+                      aria-invalid={Boolean(errors.onlineMeetingUrl)}
+                      {...register("onlineMeetingUrl")}
+                    />
+                    {errors.onlineMeetingUrl ? (
+                      <p role="alert" className="text-xs text-[var(--status-error-text)]">
+                        {errors.onlineMeetingUrl.message}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Physical venue fields are omitted in online mode. Add
+                        a Zoom, Google Meet, Microsoft Teams, or livestream link
+                        for attendees.
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -1499,6 +1755,78 @@ export function EventForm({
                 onValidationError={setLogoError}
                 disabled={isBusy}
               />
+
+              <div className="border-t border-[var(--border-subtle)] pt-5 space-y-5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="event-promo-video-url"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-ink-900"
+                  >
+                    <Video className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    Promotional Video URL{" "}
+                    <span className="font-normal text-[var(--text-muted)]">
+                      (Optional · YouTube or Vimeo)
+                    </span>
+                  </label>
+                  <Input
+                    id="event-promo-video-url"
+                    type="url"
+                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
+                    disabled={isBusy || stage === "media_retry"}
+                    aria-invalid={Boolean(errors.promoVideoUrl)}
+                    {...register("promoVideoUrl")}
+                  />
+                  {errors.promoVideoUrl ? (
+                    <p role="alert" className="text-xs text-[var(--status-error-text)]">
+                      {errors.promoVideoUrl.message}
+                    </p>
+                  ) : promoVideoPreview?.ok ? (
+                    <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--status-success-text)]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Valid {promoVideoPreview.provider === "youtube" ? "YouTube" : "Vimeo"} video detected and ready for safe embed on your public event page.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Paste a standard YouTube or Vimeo link to showcase a teaser
+                      reel or keynote highlight on your public landing page.
+                    </p>
+                  )}
+                </div>
+
+                <EventGalleryUpload
+                  items={galleryItems}
+                  onItemsChange={setGalleryItems}
+                  removedExistingPaths={removedExistingGalleryPaths}
+                  onRestoreRemoved={
+                    isEdit
+                      ? () => {
+                          setGalleryItems((prev) => {
+                            const existingSet = new Set(
+                              prev
+                                .filter(
+                                  (e): e is Extract<GalleryDraftEntry, { kind: "existing" }> =>
+                                    e.kind === "existing"
+                                )
+                                .map((e) => e.path)
+                            );
+                            const restored = savedGalleryItems
+                              .filter((item) => !existingSet.has(item.path))
+                              .map((item) => ({
+                                kind: "existing" as const,
+                                id: `existing-${item.path}`,
+                                path: item.path,
+                                url: item.url,
+                              }));
+                            return [...prev, ...restored];
+                          });
+                        }
+                      : undefined
+                  }
+                  error={galleryError}
+                  onValidationError={setGalleryError}
+                  disabled={isBusy}
+                />
+              </div>
             </div>
           </Card>
 

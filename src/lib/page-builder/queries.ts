@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
+import { isMissingColumnError } from "@/lib/supabase/schema-compat";
 import { getPublicMediaUrl } from "@/lib/supabase/storage";
+import { normalizeStringArray } from "@/lib/events/media-links";
 import {
   formatEventDateRange,
   pickEventCoverTheme,
@@ -12,6 +14,7 @@ import {
   UUID_REGEX,
   extractMediaPathsFromPageData,
   normalizeBuilderSection,
+  normalizeBuilderTemplateKey,
   normalizeBuilderTheme,
 } from "@/lib/page-builder/validation";
 import { getSavedEventRegistrationForm } from "@/lib/registration-form/queries";
@@ -89,14 +92,55 @@ export async function getEventLandingPageBuilderData(
     };
   }
 
-  const { data: eventRow, error: eventError } = await supabase
+  let eventRow: {
+    id: string;
+    organization_id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    category: string;
+    start_at: string;
+    end_at: string;
+    timezone: string;
+    event_mode: string;
+    venue_name: string | null;
+    venue_address: string | null;
+    online_meeting_url?: string | null;
+    promo_video_url?: string | null;
+    gallery_paths?: string[] | null;
+    organizer_name: string;
+    organizer_email: string;
+    organizer_phone: string | null;
+    banner_path: string | null;
+    logo_path: string | null;
+    max_capacity: number;
+    status: string;
+  } | null = null;
+
+  const fullEventRes = await supabase
     .from("events")
     .select(
-      "id, organization_id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status"
+      "id, organization_id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, online_meeting_url, promo_video_url, gallery_paths, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status"
     )
     .eq("id", eventId)
     .eq("organization_id", orgRow.id)
     .maybeSingle();
+
+  let eventError = fullEventRes.error;
+  eventRow = fullEventRes.data;
+
+  if (eventError && isMissingColumnError(eventError)) {
+    const legacyEventRes = await supabase
+      .from("events")
+      .select(
+        "id, organization_id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status"
+      )
+      .eq("id", eventId)
+      .eq("organization_id", orgRow.id)
+      .maybeSingle();
+    eventError = legacyEventRes.error;
+    eventRow = legacyEventRes.data;
+  }
 
   if (eventError) {
     return { ok: false, kind: "database_error" };
@@ -111,6 +155,12 @@ export async function getEventLandingPageBuilderData(
     eventRow.end_at,
     eventRow.timezone
   );
+
+  const galleryPaths = normalizeStringArray(eventRow.gallery_paths);
+  const galleryItems = galleryPaths.flatMap((path) => {
+    const url = getPublicMediaUrl(supabase, path);
+    return url ? [{ path, url }] : [];
+  });
 
   const eventContext: BuilderEventContext = {
     id: eventRow.id,
@@ -129,6 +179,9 @@ export async function getEventLandingPageBuilderData(
     eventMode: eventRow.event_mode as "online" | "offline",
     venueName: eventRow.venue_name,
     venueAddress: eventRow.venue_address,
+    onlineMeetingUrl: eventRow.online_meeting_url ?? null,
+    promoVideoUrl: eventRow.promo_video_url ?? null,
+    galleryItems,
     organizerName: eventRow.organizer_name,
     organizerEmail: eventRow.organizer_email,
     organizerPhone: eventRow.organizer_phone,
@@ -270,7 +323,7 @@ export async function getEventLandingPageBuilderData(
     event: eventContext,
     page: {
       pageId: pageRow.id,
-      templateKey: pageRow.template_key || PAGE_BUILDER_TEMPLATE_KEY,
+      templateKey: normalizeBuilderTemplateKey(pageRow.template_key),
       heading: pageRow.heading,
       description: pageRow.description ?? "",
       highlights: rawHighlights,

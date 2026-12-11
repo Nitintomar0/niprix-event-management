@@ -1,11 +1,14 @@
 import { z } from "zod";
 import {
+  ALLOWED_PARTICIPANT_FILE_MIMES,
   CHOICE_FIELD_TYPES,
   REGISTRATION_FIELD_TYPES,
+  type AllowedParticipantFileMime,
   type DynamicAnswerValue,
   type FieldValidationRules,
   type RegistrationFieldConfig,
   type RegistrationFieldType,
+  type UploadedFileAnswer,
 } from "@/types/registration-form";
 
 export const UUID_REGEX =
@@ -136,6 +139,12 @@ export const fieldValidationRulesSchema = z
     maxLength: optionalFiniteInt,
     min: optionalFiniteNumber,
     max: optionalFiniteNumber,
+    allowedFileTypes: z
+      .array(z.enum(ALLOWED_PARTICIPANT_FILE_MIMES))
+      .max(4)
+      .nullable()
+      .optional(),
+    maxFileSizeMb: z.number().int().min(1).max(5).nullable().optional(),
   })
   .superRefine((rules, ctx) => {
     if (
@@ -331,6 +340,25 @@ export type SaveRegistrationFormPayload = z.infer<
   typeof saveRegistrationFormSchema
 >;
 
+export function isUploadedFileAnswer(
+  value: unknown
+): value is UploadedFileAnswer {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const rec = value as Record<string, unknown>;
+  return (
+    typeof rec.path === "string" &&
+    rec.path.trim().length > 0 &&
+    typeof rec.fileName === "string" &&
+    rec.fileName.trim().length > 0 &&
+    typeof rec.mimeType === "string" &&
+    typeof rec.sizeBytes === "number" &&
+    Number.isFinite(rec.sizeBytes) &&
+    rec.sizeBytes > 0
+  );
+}
+
 /**
  * Reusable dynamic participant answer validator for both Part 8 live preview
  * testing and Part 11 server-side registration submission validation.
@@ -340,6 +368,41 @@ export function validateDynamicFieldValue(
   rawValue: DynamicAnswerValue | undefined
 ): string | null {
   if (!field.isEnabled) {
+    return null;
+  }
+
+  if (field.fieldType === "file") {
+    if (
+      rawValue === null ||
+      rawValue === undefined ||
+      (typeof rawValue === "string" && rawValue.trim().length === 0)
+    ) {
+      return field.isRequired ? `Please upload a file for ${field.label}.` : null;
+    }
+    if (!isUploadedFileAnswer(rawValue)) {
+      return `Invalid file attachment reference for ${field.label}.`;
+    }
+
+    const allowedMimes: readonly string[] =
+      field.validationRules.allowedFileTypes &&
+      field.validationRules.allowedFileTypes.length > 0
+        ? field.validationRules.allowedFileTypes
+        : ALLOWED_PARTICIPANT_FILE_MIMES;
+
+    if (!allowedMimes.includes(rawValue.mimeType.toLowerCase())) {
+      return `Unsupported file type uploaded for ${field.label}.`;
+    }
+
+    const maxMb = Math.min(
+      5,
+      Math.max(1, field.validationRules.maxFileSizeMb ?? 5)
+    );
+    if (rawValue.sizeBytes <= 0 || rawValue.sizeBytes > maxMb * 1024 * 1024) {
+      return `${field.label} exceeds the ${maxMb} MB file size limit.`;
+    }
+    if (rawValue.path.includes("..")) {
+      return `Invalid file path for ${field.label}.`;
+    }
     return null;
   }
 
@@ -468,6 +531,15 @@ export function normalizeFieldValidationRules(
   rawRules: unknown
 ): FieldValidationRules {
   const rec = asObject(rawRules);
+  const rawAllowedTypes = Array.isArray(rec.allowedFileTypes)
+    ? rec.allowedFileTypes.filter(
+        (item): item is AllowedParticipantFileMime =>
+          typeof item === "string" &&
+          (ALLOWED_PARTICIPANT_FILE_MIMES as readonly string[]).includes(item)
+      )
+    : null;
+  const rawMaxMb = asOptionalNum(rec.maxFileSizeMb);
+
   return {
     placeholder: typeof rec.placeholder === "string" ? rec.placeholder : "",
     helperText: typeof rec.helperText === "string" ? rec.helperText : "",
@@ -476,6 +548,10 @@ export function normalizeFieldValidationRules(
     maxLength: asOptionalNum(rec.maxLength),
     min: asOptionalNum(rec.min),
     max: asOptionalNum(rec.max),
+    allowedFileTypes:
+      rawAllowedTypes && rawAllowedTypes.length > 0 ? rawAllowedTypes : null,
+    maxFileSizeMb:
+      rawMaxMb !== null ? Math.min(5, Math.max(1, Math.round(rawMaxMb))) : null,
   };
 }
 

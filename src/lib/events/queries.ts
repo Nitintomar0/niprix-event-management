@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
+import { isMissingColumnError } from "@/lib/supabase/schema-compat";
 import { getPublicMediaUrl } from "@/lib/supabase/storage";
+import { normalizeStringArray } from "@/lib/events/media-links";
 import {
   formatEventDateRange,
   formatEventVenueLabel,
@@ -109,6 +111,8 @@ export interface EditableEventRecord {
   eventMode: "online" | "offline";
   venueName: string | null;
   venueAddress: string | null;
+  onlineMeetingUrl: string | null;
+  promoVideoUrl: string | null;
   organizerName: string;
   organizerEmail: string;
   organizerPhone: string | null;
@@ -116,6 +120,9 @@ export interface EditableEventRecord {
   logoPath: string | null;
   bannerUrl: string | null;
   logoUrl: string | null;
+  galleryPaths: string[];
+  galleryItems: Array<{ path: string; url: string }>;
+  bonusMediaSchemaAvailable: boolean;
   maxCapacity: number;
   status: DbEventStatus;
   registrationOpen: boolean;
@@ -531,14 +538,57 @@ export async function getOrganizationEventForEdit(
 
   const { supabase, organizationId, organizationName } = orgResolution;
 
-  const { data: eventRow, error: eventError } = await supabase
+  let bonusMediaSchemaAvailable = true;
+  let eventRow: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    category: string;
+    start_at: string;
+    end_at: string;
+    timezone: string;
+    event_mode: string;
+    venue_name: string | null;
+    venue_address: string | null;
+    online_meeting_url?: string | null;
+    promo_video_url?: string | null;
+    gallery_paths?: string[] | null;
+    organizer_name: string;
+    organizer_email: string;
+    organizer_phone: string | null;
+    banner_path: string | null;
+    logo_path: string | null;
+    max_capacity: number;
+    status: string;
+    registration_open: boolean;
+  } | null = null;
+
+  const fullEventRes = await supabase
     .from("events")
     .select(
-      "id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status, registration_open"
+      "id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, online_meeting_url, promo_video_url, gallery_paths, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status, registration_open"
     )
     .eq("id", eventId)
     .eq("organization_id", organizationId)
     .maybeSingle();
+
+  let eventError = fullEventRes.error;
+  eventRow = fullEventRes.data;
+
+  if (eventError && isMissingColumnError(eventError)) {
+    bonusMediaSchemaAvailable = false;
+    const legacyEventRes = await supabase
+      .from("events")
+      .select(
+        "id, name, slug, description, category, start_at, end_at, timezone, event_mode, venue_name, venue_address, organizer_name, organizer_email, organizer_phone, banner_path, logo_path, max_capacity, status, registration_open"
+      )
+      .eq("id", eventId)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    eventError = legacyEventRes.error;
+    eventRow = legacyEventRes.data;
+  }
 
   if (eventError) {
     return { ok: false, kind: "database_error" };
@@ -574,6 +624,12 @@ export async function getOrganizationEventForEdit(
     0
   );
 
+  const normalizedGalleryPaths = normalizeStringArray(eventRow.gallery_paths);
+  const galleryItems = normalizedGalleryPaths.flatMap((path) => {
+    const url = getPublicMediaUrl(supabase, path);
+    return url ? [{ path, url }] : [];
+  });
+
   return {
     ok: true,
     organizationName,
@@ -589,6 +645,8 @@ export async function getOrganizationEventForEdit(
       eventMode: eventRow.event_mode as "online" | "offline",
       venueName: eventRow.venue_name,
       venueAddress: eventRow.venue_address,
+      onlineMeetingUrl: eventRow.online_meeting_url ?? null,
+      promoVideoUrl: eventRow.promo_video_url ?? null,
       organizerName: eventRow.organizer_name,
       organizerEmail: eventRow.organizer_email,
       organizerPhone: eventRow.organizer_phone,
@@ -596,6 +654,9 @@ export async function getOrganizationEventForEdit(
       logoPath: eventRow.logo_path,
       bannerUrl: getPublicMediaUrl(supabase, eventRow.banner_path),
       logoUrl: getPublicMediaUrl(supabase, eventRow.logo_path),
+      galleryPaths: normalizedGalleryPaths,
+      galleryItems,
+      bonusMediaSchemaAvailable,
       maxCapacity: eventRow.max_capacity,
       status: eventRow.status as DbEventStatus,
       registrationOpen: eventRow.registration_open,

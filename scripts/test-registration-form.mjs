@@ -87,9 +87,9 @@ function runTest(name, fn) {
 const eventId = randomUUID();
 const formId = randomUUID();
 
-runTest("1. All nine required field types are defined and buildable", () => {
-  assert.equal(REGISTRATION_FIELD_TYPES.length, 9);
-  assert.equal(FIELD_TYPE_CATALOG.length, 9);
+runTest("1. All nine core field types plus file upload (10 total) are defined and buildable", () => {
+  assert.equal(REGISTRATION_FIELD_TYPES.length, 10);
+  assert.equal(FIELD_TYPE_CATALOG.length, 10);
 
   const keys = [];
   const fields = REGISTRATION_FIELD_TYPES.map((type, idx) => {

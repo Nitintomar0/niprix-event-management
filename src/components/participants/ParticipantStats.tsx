@@ -13,6 +13,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/common/EmptyState";
+import { RegistrationTrendCard } from "@/components/dashboard/RegistrationTrendCard";
 import { RegistrationWindowBadge } from "@/components/tickets/TicketAvailabilityBadge";
 import type {
   EventParticipantsAnalytics,
@@ -213,6 +214,9 @@ export function EventParticipantAnalyticsSection({
           </p>
         </Card>
       </div>
+
+      {/* 14-Day Registrations-Over-Time Analytics */}
+      <RegistrationTrendCard trend={analytics.dailyTrend} />
 
       {/* Ticket-Wise Analytics Breakdown */}
       <Card className="border-[var(--border-subtle)] bg-surface overflow-hidden">

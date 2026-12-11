@@ -3,7 +3,9 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createPublicClient } from "@/lib/supabase/public";
+import { isMissingRelationOrFunctionError } from "@/lib/supabase/schema-compat";
 import { normalizeRegistrationField } from "@/lib/registration-form/validation";
 import { formatEventDateRange, formatEventVenueLabel } from "@/lib/events/formatting";
 import {
@@ -137,7 +139,7 @@ export async function submitPublicRegistrationAction(
   // Re-fetch authoritative published event + active registration form fields
   const { data: eventRow, error: eventError } = await supabase
     .from("events")
-    .select("id, status, registration_open")
+    .select("id, organization_id, status, registration_open")
     .eq("slug", slug)
     .eq("status", "published")
     .maybeSingle();
@@ -216,6 +218,8 @@ export async function submitPublicRegistrationAction(
     answers: parsed.data.answers,
     fallbackName: parsed.data.fallbackName,
     fallbackEmail: parsed.data.fallbackEmail,
+    organizationId: eventRow.organization_id,
+    eventId: eventRow.id,
   });
 
   if (!serverCheck.ok) {
@@ -361,5 +365,202 @@ export async function submitPublicRegistrationAction(
         : emailDispatch.status === "not_configured"
           ? "Your seat is confirmed. Email delivery is not configured in this environment."
           : undefined,
+  };
+}
+
+const reportPublicEventSchema = z.object({
+  slug: z.string().trim().min(1).max(160),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Please select or enter a clear report reason.")
+    .max(160, "Reason must be 160 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .max(1000, "Additional details must be 1,000 characters or fewer.")
+    .optional(),
+  honeypot: z.string().max(200).optional().default(""),
+});
+
+export type ReportPublicEventResult =
+  | { ok: true; reportId: string }
+  | { ok: false; code: string; error: string };
+
+/**
+ * Allows public visitors to report misleading, fraudulent, or unsafe published
+ * events into the rate-limited Platform Admin moderation queue.
+ */
+export async function reportPublicEventAction(rawInput: {
+  slug: string;
+  reason: string;
+  description?: string;
+  honeypot?: string;
+}): Promise<ReportPublicEventResult> {
+  const parsed = reportPublicEventSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "validation_error",
+      error:
+        parsed.error.issues[0]?.message ??
+        "Please select a report reason before submitting.",
+    };
+  }
+
+  if (parsed.data.honeypot.trim().length > 0) {
+    return {
+      ok: false,
+      code: "spam_detected",
+      error: "Unable to process report submission.",
+    };
+  }
+
+  const slugCheck = validateEventSlug(parsed.data.slug);
+  if (!slugCheck.ok) {
+    return { ok: false, code: "not_found", error: "Event not found." };
+  }
+
+  const supabase = createPublicClient();
+  const headerStore = await headers();
+  const fingerprint = await computeRequesterFingerprint(headerStore);
+
+  const { data: rpcRaw, error: rpcError } = await supabase.rpc(
+    "submit_public_event_report",
+    {
+      p_slug: slugCheck.slug,
+      p_reason: parsed.data.reason.trim(),
+      p_description: parsed.data.description?.trim() || null,
+      p_requester_fingerprint: fingerprint,
+    }
+  );
+
+  if (rpcError) {
+    if (isMissingRelationOrFunctionError(rpcError)) {
+      return {
+        ok: false,
+        code: "migration_required",
+        error:
+          "Event reporting requires applying migration 20261211000900 in Supabase.",
+      };
+    }
+    return {
+      ok: false,
+      code: "database_error",
+      error: "Unable to submit your report right now. Please try again later.",
+    };
+  }
+
+  const res = (rpcRaw ?? null) as {
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    report_id?: string;
+  } | null;
+
+  if (!res?.ok || !res.report_id) {
+    return {
+      ok: false,
+      code: res?.code ?? "report_failed",
+      error: res?.error ?? "Unable to submit report for this event.",
+    };
+  }
+
+  return { ok: true, reportId: res.report_id };
+}
+
+const reserveUploadSlotSchema = z.object({
+  slug: z.string().trim().min(1).max(160),
+  eventId: z.string().uuid("Invalid event upload context."),
+});
+
+export type ReserveParticipantUploadSlotResult =
+  | {
+      ok: true;
+      uploadUuid: string;
+      organizationId: string;
+      eventId: string;
+      expiresInSeconds: number;
+    }
+  | { ok: false; code: string; error: string };
+
+/**
+ * Mints a server-verified, rate-limited single-use upload folder UUID for
+ * public registration attachments so anonymous storage abuse is bounded at the
+ * PostgreSQL layer.
+ */
+export async function reserveParticipantUploadSlotAction(rawInput: {
+  slug: string;
+  eventId: string;
+}): Promise<ReserveParticipantUploadSlotResult> {
+  const parsed = reserveUploadSlotSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "validation_error",
+      error: "Invalid event context for file upload.",
+    };
+  }
+
+  const slugCheck = validateEventSlug(parsed.data.slug);
+  if (!slugCheck.ok) {
+    return { ok: false, code: "not_found", error: "Event not found." };
+  }
+
+  const supabase = createPublicClient();
+  const headerStore = await headers();
+  const fingerprint = await computeRequesterFingerprint(headerStore);
+
+  const { data: rpcRaw, error: rpcError } = await supabase.rpc(
+    "reserve_participant_upload_slot",
+    {
+      p_slug: slugCheck.slug,
+      p_event_id: parsed.data.eventId,
+      p_requester_fingerprint: fingerprint,
+    }
+  );
+
+  if (rpcError) {
+    if (isMissingRelationOrFunctionError(rpcError)) {
+      return {
+        ok: false,
+        code: "migration_required",
+        error:
+          "Private participant uploads require applying migrations 20261211000800 and 20261211000900 in Supabase.",
+      };
+    }
+    return {
+      ok: false,
+      code: "database_error",
+      error: "Unable to initialize file upload slot. Please retry shortly.",
+    };
+  }
+
+  const res = (rpcRaw ?? null) as {
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    upload_uuid?: string;
+    organization_id?: string;
+    event_id?: string;
+    expires_in_seconds?: number;
+  } | null;
+
+  if (!res?.ok || !res.upload_uuid || !res.organization_id || !res.event_id) {
+    return {
+      ok: false,
+      code: res?.code ?? "upload_slot_denied",
+      error:
+        res?.error ??
+        "File uploads are not currently available for this event.",
+    };
+  }
+
+  return {
+    ok: true,
+    uploadUuid: res.upload_uuid,
+    organizationId: res.organization_id,
+    eventId: res.event_id,
+    expiresInSeconds: res.expires_in_seconds ?? 900,
   };
 }

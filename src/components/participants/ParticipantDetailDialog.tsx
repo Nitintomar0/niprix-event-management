@@ -1,13 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
   ClipboardList,
   Clock,
+  Download,
+  FileText,
   Globe,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   Phone,
@@ -25,7 +29,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EventStatusBadge } from "@/components/dashboard/EventStatusBadge";
+import { getParticipantFileSignedUrlAction } from "@/app/dashboard/events/[eventId]/participants/actions";
 import { formatRegistrationAnswerValue } from "@/lib/participants/export";
+import { isUploadedFileAnswer } from "@/lib/registration-form/validation";
+import { formatFileSize } from "@/lib/supabase/storage";
 import type { ParticipantDetailRecord } from "@/types/participants";
 
 interface ParticipantDetailDialogProps {
@@ -47,6 +54,7 @@ const FIELD_TYPE_LABEL: Record<string, string> = {
   radio: "Radio",
   checkbox: "Checkbox",
   date: "Date",
+  file: "File Upload",
 };
 
 export function ParticipantDetailDialog({
@@ -57,6 +65,33 @@ export function ParticipantDetailDialog({
   onOpenChange,
   onRetry,
 }: ParticipantDetailDialogProps) {
+  const [downloadingAnswerId, setDownloadingAnswerId] = useState<string | null>(
+    null
+  );
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const handleDownloadAttachment = async (answerId: string) => {
+    if (!participant || downloadingAnswerId) return;
+    setDownloadingAnswerId(answerId);
+    setDownloadError(null);
+    try {
+      const res = await getParticipantFileSignedUrlAction({
+        registrationId: participant.id,
+        answerId,
+        scopedEventId: participant.eventId,
+      });
+      if (!res.ok) {
+        setDownloadError(res.error);
+        return;
+      }
+      window.open(res.signedUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      setDownloadError("Unable to open attachment right now. Please retry.");
+    } finally {
+      setDownloadingAnswerId(null);
+    }
+  };
+
   const emailSentLabel = (() => {
     if (!participant?.emailSentAt) return null;
     const d = new Date(participant.emailSentAt);
@@ -232,6 +267,12 @@ export function ParticipantDetailDialog({
                     );
                     const isArray = Array.isArray(ans.answer);
 
+                    const fileAnswer =
+                      ans.fieldType === "file" &&
+                      isUploadedFileAnswer(ans.answer)
+                        ? ans.answer
+                        : null;
+
                     return (
                       <div key={ans.id} className="p-3.5 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -250,7 +291,47 @@ export function ParticipantDetailDialog({
                           </span>
                         </div>
 
-                        {isArray && Array.isArray(ans.answer) ? (
+                        {fileAnswer ? (
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-ivory-soft/70 px-3 py-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <FileText className="h-4 w-4 shrink-0 text-cobalt-700" />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-ink-900">
+                                  {fileAnswer.fileName}
+                                </p>
+                                <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                                  <Lock className="h-3 w-3" />
+                                  <span>
+                                    {fileAnswer.mimeType
+                                      .split("/")[1]
+                                      ?.toUpperCase() ?? "FILE"}
+                                  </span>
+                                  <span>·</span>
+                                  <span>
+                                    {formatFileSize(fileAnswer.sizeBytes)}
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={downloadingAnswerId === ans.id}
+                              onClick={() =>
+                                void handleDownloadAttachment(ans.id)
+                              }
+                            >
+                              {downloadingAnswerId === ans.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                              Download File
+                            </Button>
+                          </div>
+                        ) : isArray && Array.isArray(ans.answer) ? (
                           ans.answer.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5 pt-0.5">
                               {ans.answer.map((choice, idx) => (
@@ -280,6 +361,16 @@ export function ParticipantDetailDialog({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {downloadError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3 py-2 text-xs text-[var(--status-error-text)]"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{downloadError}</span>
                 </div>
               )}
             </div>

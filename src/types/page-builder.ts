@@ -2,6 +2,53 @@ import type { EventCoverTheme } from "@/types/dashboard";
 
 export const PAGE_BUILDER_TEMPLATE_KEY = "niprix-modern" as const;
 
+export const PAGE_BUILDER_TEMPLATE_KEYS = [
+  "niprix-modern",
+  "creative-festival",
+  "minimal-professional",
+] as const;
+
+export type BuilderTemplateKey = (typeof PAGE_BUILDER_TEMPLATE_KEYS)[number];
+
+export interface PageBuilderTemplateDefinition {
+  key: BuilderTemplateKey;
+  name: string;
+  tagline: string;
+  description: string;
+  heroLayout: "split-spotlight" | "festival-banner" | "minimal-editorial";
+  recommendedPaletteId: string;
+}
+
+export const PAGE_BUILDER_TEMPLATES: readonly PageBuilderTemplateDefinition[] = [
+  {
+    key: "niprix-modern",
+    name: "Modern Conference",
+    tagline: "Structured executive hero & conference cards",
+    description:
+      "Deep navy gradient showcase with floating schedule spotlight, dual-column registration grid, and elevated section containers.",
+    heroLayout: "split-spotlight",
+    recommendedPaletteId: "niprix-navy",
+  },
+  {
+    key: "creative-festival",
+    name: "Creative Festival",
+    tagline: "Expressive gradient showcase & energetic visuals",
+    description:
+      "Full-bleed vibrant hero frame, bold display typography, spotlight cards, and expressive showcase surfaces built for festivals and launches.",
+    heroLayout: "festival-banner",
+    recommendedPaletteId: "royal-indigo",
+  },
+  {
+    key: "minimal-professional",
+    name: "Minimal Professional",
+    tagline: "Clean editorial spacing & restrained clarity",
+    description:
+      "High-contrast editorial canvas with crisp hairline borders, compact header block, and distraction-free registration flow.",
+    heroLayout: "minimal-editorial",
+    recommendedPaletteId: "slate-editorial",
+  },
+] as const;
+
 export const BUILDER_SECTION_TYPES = [
   "about",
   "schedule",
@@ -196,6 +243,9 @@ export interface BuilderEventContext {
   eventMode: "online" | "offline";
   venueName: string | null;
   venueAddress: string | null;
+  onlineMeetingUrl?: string | null;
+  promoVideoUrl?: string | null;
+  galleryItems?: Array<{ path: string; url: string }>;
   organizerName: string;
   organizerEmail: string;
   organizerPhone: string | null;

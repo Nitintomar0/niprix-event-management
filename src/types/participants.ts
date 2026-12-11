@@ -1,5 +1,6 @@
 import type { RegistrationStatus } from "@/types/dashboard";
 import type { RegistrationFieldType } from "@/types/registration-form";
+import type { RegistrationTrendSummary } from "@/lib/dashboard/trends";
 import type {
   EventLifecycleStatus,
   RegistrationWindowStatus,
@@ -101,6 +102,7 @@ export interface EventParticipantsAnalytics {
   windowLabel: string;
   registrationOpen: boolean;
   ticketBreakdown: TicketCategoryAnalyticsRow[];
+  dailyTrend: RegistrationTrendSummary;
 }
 
 export interface EventSummaryHeaderContext {
