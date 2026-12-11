@@ -656,6 +656,132 @@ END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '', true);
 
+-- =============================================================================
+-- SECTION D: PUBLIC AGGREGATE AVAILABILITY RPC TESTS (Migration 000500)
+-- Execute only when `public.get_public_event_ticket_summary(text)` exists.
+-- =============================================================================
+UPDATE public.organizations
+SET status = 'active'
+WHERE owner_user_id = '11111111-1111-4111-8111-111111111111';
+
+SET LOCAL ROLE anon;
+DO $$
+DECLARE
+  v_has_fn boolean;
+  v_count integer;
+  v_event_occ bigint;
+  v_cat_occ bigint;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'get_public_event_ticket_summary'
+  ) INTO v_has_fn;
+
+  IF v_has_fn THEN
+    -- D1: Published active-org slug returns active categories & non-cancelled aggregates
+    SELECT count(*), max(event_non_cancelled_registrations), max(category_active_registrations)
+    INTO v_count, v_event_occ, v_cat_occ
+    FROM public.get_public_event_ticket_summary('alpha-published-summit');
+
+    IF v_count < 1 OR v_event_occ IS NULL OR v_cat_occ IS NULL THEN
+      RAISE EXCEPTION 'TEST FAILED: published event summary RPC returned empty or null counts';
+    END IF;
+
+    -- D2: Draft event slug returns 0 rows
+    SELECT count(*) INTO v_count
+    FROM public.get_public_event_ticket_summary('alpha-secret-draft');
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'TEST FAILED: draft event leaked through public summary RPC';
+    END IF;
+
+    -- D3: Invalid/traversal input returns 0 rows safely
+    SELECT count(*) INTO v_count
+    FROM public.get_public_event_ticket_summary('../invalid slug');
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'TEST FAILED: malformed slug returned rows in public summary RPC';
+    END IF;
+  END IF;
+END $$;
+RESET ROLE;
+
+-- =============================================================================
+-- SECTION E: ATOMIC REGISTRATION & CONFIRMATION SECURITY (Migration 000600)
+-- Execute only when `public.submit_public_registration` exists.
+-- =============================================================================
+SET LOCAL ROLE anon;
+DO $$
+DECLARE
+  v_has_submit_fn boolean;
+  v_submit_res jsonb;
+  v_conf_count integer;
+  v_priv boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'submit_public_registration'
+  ) INTO v_has_submit_fn;
+
+  IF v_has_submit_fn THEN
+    -- E1: Draft event slug is rejected cleanly
+    v_submit_res := public.submit_public_registration(
+      'alpha-secret-draft',
+      'aaaa3333-aaaa-4aaa-8aaa-aaaaaaaaaaa1'::uuid,
+      'test-idem-key-0001',
+      'Visitor One',
+      'visitor1@example.com',
+      NULL,
+      '[]'::jsonb,
+      NULL
+    );
+    IF (v_submit_res ->> 'ok')::boolean IS NOT false THEN
+      RAISE EXCEPTION 'TEST FAILED: draft event accepted public registration';
+    END IF;
+
+    -- E2: Foreign / wrong-event ticket category is rejected cleanly
+    v_submit_res := public.submit_public_registration(
+      'alpha-published-summit',
+      gen_random_uuid(),
+      'test-idem-key-0002',
+      'Visitor Two',
+      'visitor2@example.com',
+      NULL,
+      '[]'::jsonb,
+      NULL
+    );
+    IF (v_submit_res ->> 'ok')::boolean IS NOT false THEN
+      RAISE EXCEPTION 'TEST FAILED: invalid ticket category accepted public registration';
+    END IF;
+
+    -- E3: Invalid confirmation token returns 0 rows
+    SELECT count(*) INTO v_conf_count
+    FROM public.get_public_registration_confirmation(
+      'alpha-published-summit',
+      'invalid-token'
+    );
+    IF v_conf_count <> 0 THEN
+      RAISE EXCEPTION 'TEST FAILED: invalid confirmation token returned rows';
+    END IF;
+
+    -- E4: Ensure anon has zero direct SELECT privileges on outbox/rate_limit tables
+    SELECT has_table_privilege('anon', 'public.registration_email_deliveries', 'SELECT') INTO v_priv;
+    IF v_priv THEN
+      RAISE EXCEPTION 'TEST FAILED: anon has SELECT privilege on registration_email_deliveries';
+    END IF;
+
+    SELECT has_table_privilege('anon', 'public.registration_rate_limits', 'SELECT') INTO v_priv;
+    IF v_priv THEN
+      RAISE EXCEPTION 'TEST FAILED: anon has SELECT privilege on registration_rate_limits';
+    END IF;
+  END IF;
+END $$;
+RESET ROLE;
+
 -- Clean up everything without persisting any fixture rows
 ROLLBACK;
 

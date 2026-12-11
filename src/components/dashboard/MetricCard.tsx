@@ -36,21 +36,25 @@ export function MetricCard({ metric, className }: MetricCardProps) {
           <span className="font-display text-2xl font-semibold tracking-tight text-ink-900 tabular-nums sm:text-[1.75rem]">
             {metric.value}
           </span>
-          <span
-            className={cn(
-              "text-xs font-medium",
-              metric.signal === "orange"
-                ? "text-coral-600"
-                : "text-cobalt-700"
-            )}
-          >
-            {metric.delta}
-          </span>
+          {metric.delta && (
+            <span
+              className={cn(
+                "text-xs font-medium",
+                metric.signal === "orange"
+                  ? "text-coral-600"
+                  : "text-cobalt-700"
+              )}
+            >
+              {metric.delta}
+            </span>
+          )}
         </div>
 
-        <p className="mt-2.5 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
-          {metric.helper}
-        </p>
+        {metric.helper && (
+          <p className="mt-2.5 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
+            {metric.helper}
+          </p>
+        )}
       </Card>
     </MotionHoverCard>
   );

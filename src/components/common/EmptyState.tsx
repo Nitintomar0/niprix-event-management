@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ interface EmptyStateProps {
   title: string;
   description: string;
   actionLabel?: string;
+  actionHref?: string;
   onAction?: () => void;
   className?: string;
 }
@@ -17,6 +19,7 @@ export function EmptyState({
   title,
   description,
   actionLabel,
+  actionHref,
   onAction,
   className,
 }: EmptyStateProps) {
@@ -36,7 +39,11 @@ export function EmptyState({
       <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[var(--text-secondary)]">
         {description}
       </p>
-      {actionLabel && onAction && (
+      {actionLabel && actionHref ? (
+        <Button variant="outline" size="sm" asChild className="mt-5">
+          <Link href={actionHref}>{actionLabel}</Link>
+        </Button>
+      ) : actionLabel && onAction ? (
         <Button
           variant="outline"
           size="sm"
@@ -45,7 +52,7 @@ export function EmptyState({
         >
           {actionLabel}
         </Button>
-      )}
+      ) : null}
     </div>
   );
 }

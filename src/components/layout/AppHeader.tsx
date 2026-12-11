@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
-  CalendarDays,
   ChevronRight,
   Globe,
   Menu,
@@ -21,21 +20,24 @@ import {
 import { SearchInput } from "@/components/common/SearchInput";
 import { NotificationButton } from "@/components/layout/NotificationButton";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
-import {
-  DASHBOARD_NAV_ITEMS,
-  DEMO_EVENTS,
-} from "@/constants/dashboard";
-import { EventStatusBadge } from "@/components/dashboard/EventStatusBadge";
+import { DASHBOARD_NAV_ITEMS } from "@/constants/dashboard";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/dashboard": "Overview",
   "/dashboard/events": "Events",
+  "/dashboard/events/new": "Create Event",
   "/dashboard/participants": "Participants",
   "/dashboard/settings": "Settings",
 };
 
 const QUICK_ROUTES = [
   ...DASHBOARD_NAV_ITEMS,
+  {
+    id: "create-event",
+    label: "Create Draft Event",
+    href: "/dashboard/events/new",
+    description: "Configure details, schedule, venue, capacity, and media",
+  },
   {
     id: "public-home",
     label: "Public Homepage",
@@ -67,7 +69,21 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  const currentTitle = ROUTE_TITLES[pathname] ?? "Workspace";
+  const currentTitle =
+    ROUTE_TITLES[pathname] ??
+    (/^\/dashboard\/events\/[^/]+\/edit$/.test(pathname)
+      ? "Edit Event"
+      : /^\/dashboard\/events\/[^/]+\/page-builder$/.test(pathname)
+        ? "Landing Page Builder"
+        : /^\/dashboard\/events\/[^/]+\/form-builder$/.test(pathname)
+          ? "Registration Form Builder"
+          : /^\/dashboard\/events\/[^/]+\/tickets$/.test(pathname)
+            ? "Ticket Categories & Capacity"
+            : /^\/dashboard\/events\/[^/]+\/publish$/.test(pathname)
+              ? "Publishing & Public Link"
+              : /^\/dashboard\/events\/[^/]+\/participants$/.test(pathname)
+                ? "Event Participants"
+                : "Workspace");
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -96,17 +112,6 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
         item.description.toLowerCase().includes(normalized) ||
         item.href.toLowerCase().includes(normalized)
     );
-  }, [query]);
-
-  const filteredEvents = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return DEMO_EVENTS.slice(0, 4);
-    return DEMO_EVENTS.filter(
-      (evt) =>
-        evt.title.toLowerCase().includes(normalized) ||
-        evt.city.toLowerCase().includes(normalized) ||
-        evt.code.toLowerCase().includes(normalized)
-    ).slice(0, 5);
   }, [query]);
 
   const handleNavigate = (href: string) => {
@@ -186,7 +191,7 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
           <DialogHeader>
             <DialogTitle className="text-lg">Quick Navigation</DialogTitle>
             <DialogDescription>
-              Jump between NIPRIX Event Management routes or inspect sample events.
+              Jump between NIPRIX Event Management routes and event creation.
             </DialogDescription>
           </DialogHeader>
 
@@ -194,8 +199,8 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
             <SearchInput
               value={query}
               onChange={setQuery}
-              placeholder="Search routes or event titles..."
-              ariaLabel="Quick search routes and events"
+              placeholder="Search application routes..."
+              ariaLabel="Quick search application routes"
             />
           </div>
 
@@ -236,40 +241,9 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
               </div>
             )}
 
-            {filteredEvents.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Sample Events
-                </p>
-                <div className="space-y-1">
-                  {filteredEvents.map((evt) => (
-                    <button
-                      key={evt.id}
-                      type="button"
-                      onClick={() => handleNavigate("/dashboard/events")}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-muted cursor-pointer"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <CalendarDays className="h-4 w-4 shrink-0 text-cobalt-600" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-ink-900">
-                            {evt.title}
-                          </p>
-                          <p className="truncate text-xs text-[var(--text-muted)]">
-                            {evt.dateLabel} · {evt.city}
-                          </p>
-                        </div>
-                      </div>
-                      <EventStatusBadge status={evt.status} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {filteredPages.length === 0 && filteredEvents.length === 0 && (
+            {filteredPages.length === 0 && (
               <p className="py-6 text-center text-sm text-[var(--text-muted)]">
-                No matching routes or events found for &ldquo;{query}&rdquo;.
+                No matching routes found for &ldquo;{query}&rdquo;.
               </p>
             )}
           </div>

@@ -1,62 +1,55 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/constants/brand";
 
 interface BrandLogoProps {
   tone?: "dark" | "light";
+  size?: "sm" | "md" | "lg";
   className?: string;
 }
 
-export function BrandLogo({ tone = "dark", className }: BrandLogoProps) {
+export function BrandLogo({
+  tone = "dark",
+  size = "md",
+  className,
+}: BrandLogoProps) {
+  const badgeDimensions =
+    size === "lg"
+      ? "h-10 w-10 rounded-xl p-1.5"
+      : size === "sm"
+        ? "h-7 w-7 rounded-lg p-1"
+        : "h-8 w-8 rounded-lg p-1";
+
+  const imageSize = size === "lg" ? 28 : size === "sm" ? 20 : 24;
+
   return (
     <span
       aria-label={BRAND.name}
       className={cn("inline-flex items-center gap-2.5", className)}
     >
       <span
-        aria-hidden="true"
         className={cn(
-          "relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
+          "relative flex shrink-0 items-center justify-center border",
+          badgeDimensions,
           tone === "dark"
-            ? "border-ink-900/15 bg-ink-900 text-white shadow-[var(--shadow-xs)]"
-            : "border-white/15 bg-white/10 text-white"
+            ? "border-[var(--border-default)] bg-white shadow-[var(--shadow-xs)]"
+            : "border-white/25 bg-white/95 shadow-[0_6px_18px_-6px_rgba(0,0,0,0.45)]"
         )}
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="shrink-0"
-        >
-          <rect
-            x="3.5"
-            y="4.5"
-            width="17"
-            height="15"
-            rx="3.5"
-            stroke="currentColor"
-            strokeWidth="1.9"
-          />
-          <path
-            d="M3.5 9.5H20.5"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-          <path
-            d="M8.5 14H13.5"
-            stroke="#98A7EA"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-          />
-          <circle cx="17" cy="14" r="1.7" fill="#C77B59" />
-        </svg>
+        <Image
+          src="/brand/niprix-logo.png"
+          alt="NIPRIX logo"
+          width={imageSize}
+          height={imageSize}
+          className="h-full w-full object-contain"
+          priority
+        />
       </span>
       <span className="flex flex-col gap-0.5 leading-tight">
         <span
           className={cn(
-            "font-display text-[17px] font-semibold leading-none tracking-tight",
+            "font-display font-semibold leading-none tracking-tight",
+            size === "lg" ? "text-[19px]" : "text-[17px]",
             tone === "dark" ? "text-ink-900" : "text-white"
           )}
         >
@@ -64,11 +57,12 @@ export function BrandLogo({ tone = "dark", className }: BrandLogoProps) {
         </span>
         <span
           className={cn(
-            "text-[10px] font-medium leading-none uppercase tracking-[0.12em]",
-            tone === "dark" ? "text-[var(--text-muted)]" : "text-ivory/65"
+            "font-medium leading-none uppercase tracking-[0.14em]",
+            size === "lg" ? "text-[10px]" : "text-[9.5px]",
+            tone === "dark" ? "text-[var(--text-muted)]" : "text-ivory/75"
           )}
         >
-          Event Management
+          EVENT MANAGEMENT
         </span>
       </span>
     </span>

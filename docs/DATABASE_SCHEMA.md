@@ -3,9 +3,14 @@
 Reference specifications for the core relational database schema and security layer:
 - Core schema: [`supabase/migrations/20261209000100_create_core_schema.sql`](../supabase/migrations/20261209000100_create_core_schema.sql)
 - RLS, grants & auth trigger: [`supabase/migrations/20261210000200_enable_rls_and_auth_trigger.sql`](../supabase/migrations/20261210000200_enable_rls_and_auth_trigger.sql)
+- Storage policies: [`supabase/migrations/20261210000300_storage_policies.sql`](../supabase/migrations/20261210000300_storage_policies.sql)
+- Private registration grants restore: [`supabase/migrations/20261210000400_restore_private_registration_grants.sql`](../supabase/migrations/20261210000400_restore_private_registration_grants.sql)
+- Public ticket availability RPC: [`supabase/migrations/20261210000500_public_event_availability_rpc.sql`](../supabase/migrations/20261210000500_public_event_availability_rpc.sql)
+- Atomic registration & confirmation: [`supabase/migrations/20261210000600_atomic_registration_and_confirmation.sql`](../supabase/migrations/20261210000600_atomic_registration_and_confirmation.sql)
+- RPC field validation hardening: [`supabase/migrations/20261211000700_harden_registration_rpc_validation.sql`](../supabase/migrations/20261211000700_harden_registration_rpc_validation.sql)
 - Security & policy reference: [`docs/DATABASE_SECURITY.md`](./DATABASE_SECURITY.md)
 
-> **Phase Scope**: Migration `000100` establishes the nine core tables, constraints, indexes, and `updated_at` triggers. Migration `000200` enables Row-Level Security (RLS) on all nine tables, adds `app_private` ownership helpers, configures least-privilege grants, and attaches the `auth.users` → `organizations` signup trigger. Storage buckets and policies remain deferred to subsequent migrations.
+> **Migration Application Sequence**: Migrations `000100`–`000400` establish the nine core tables, RLS policies, Storage bucket policies, and least-privilege table grants. Apply `000500` -> `000600` -> `000700` in exact order in the Supabase SQL Editor before enabling live public registrations and confirmation lookups.
 
 ---
 
@@ -23,6 +28,8 @@ erDiagram
     EVENTS ||--o{ REGISTRATIONS : "receives"
     TICKET_CATEGORIES ||--o{ REGISTRATIONS : "classifies"
     REGISTRATIONS ||--o{ REGISTRATION_ANSWERS : "records"
+    REGISTRATIONS ||--|| REGISTRATION_EMAIL_DELIVERIES : "tracks"
+    EVENTS ||--o{ REGISTRATION_EMAIL_DELIVERIES : "groups"
     REGISTRATION_FIELDS ||--o{ REGISTRATION_ANSWERS : "referenced by (nullable)"
 
     ORGANIZATIONS {
@@ -137,8 +144,31 @@ erDiagram
         text email
         text phone
         text status
+        text idempotency_key
+        text confirmation_token UK
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    REGISTRATION_EMAIL_DELIVERIES {
+        uuid id PK
+        uuid registration_id UK
+        uuid event_id FK
+        text status
+        text provider
+        text provider_message_id
+        text error_message
+        integer attempts
+        timestamptz last_attempt_at
+        timestamptz sent_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    REGISTRATION_RATE_LIMITS {
+        text scope_key PK
+        timestamptz window_started_at
+        integer attempt_count
     }
 
     REGISTRATION_ANSWERS {
@@ -374,3 +404,9 @@ Immutable answer snapshots captured at registration submission time.
 3. **Answer Snapshots & Server-Side Field Verification (`ON DELETE SET NULL`)**: `registration_answers` stores `field_key`, `field_label`, and `field_type` snapshots alongside a nullable `registration_field_id` (`ON DELETE SET NULL`), keeping historical responses intact even if form questions are edited or removed later. Server-side registration handlers must always verify that each submitted `registration_field_id` belongs to the registration's event form before inserting answers.
 4. **Strict 1:1 Sub-Resources**: `event_pages.event_id` and `registration_forms.event_id` both carry `UNIQUE` constraints to enforce one landing page and one registration form per event.
 5. **Valid Event Time Ranges (`end_at > start_at`)**: `events_date_range_check` requires event end timestamps to be strictly after start timestamps, preventing zero-duration or inverted events.
+6. **Public Aggregate Ticket Summary RPC (`20261210000500`)**: `public.get_public_event_ticket_summary(target_slug text)` computes non-PII aggregate occupied seat counts (`status <> 'cancelled'`) for published events owned by active organizations so public pages never query `public.registrations` directly.
+7. **Atomic Public Registration & Confirmation (`20261210000600`, depends on `20261210000500`)**:
+   - Adds `idempotency_key` (with partial unique index `(event_id, idempotency_key)`) and CSPRNG `confirmation_token` (`UNIQUE`) to `public.registrations`.
+   - Adds `public.registration_email_deliveries` (`pending | sent | failed | not_configured`, RLS owner-SELECT only) for Resend email tracking without rolling back committed seat reservations.
+   - Adds `public.registration_rate_limits` storing SHA-256 hashed fingerprints only (zero raw IPs, zero public grants).
+   - Provides `submit_public_registration`, `get_public_registration_confirmation`, and `record_registration_email_delivery` (`SECURITY DEFINER`, fixed `search_path = ''`, ordered `FOR UPDATE` locking on `events` then `ticket_categories`).

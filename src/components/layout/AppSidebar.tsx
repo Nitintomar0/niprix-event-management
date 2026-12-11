@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -14,11 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/common/BrandLogo";
-import {
-  DASHBOARD_NAV_ITEMS,
-  ORGANIZATION_PROFILE,
-} from "@/constants/dashboard";
+import { DASHBOARD_NAV_ITEMS } from "@/constants/dashboard";
 import { MOTION_TRANSITION } from "@/lib/motion";
+import { useDashboardAuth } from "@/providers/DashboardAuthProvider";
 import { useSmoothScroll } from "@/providers/SmoothScrollProvider";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +29,13 @@ const NAV_ICON_MAP = {
 
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const auth = useDashboardAuth();
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  const organizationName =
+    auth?.organization.organizationName ?? "NIPRIX Organization";
+  const organizationStatus = auth?.organization.status ?? "active";
+  const logoUrl = !logoFailed ? auth?.organization.logoUrl : null;
 
   const isRouteActive = (href: string) => {
     if (href === "/dashboard") {
@@ -58,15 +63,27 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         <div className="px-3.5 pt-4">
           <div className="rounded-xl border border-[var(--border-subtle)] bg-ivory-soft px-3 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ink-900 text-white">
-                <Building2 className="h-3.5 w-3.5" />
-              </span>
+              {logoUrl ? (
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-white p-0.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoUrl}
+                    alt={`${organizationName} logo`}
+                    onError={() => setLogoFailed(true)}
+                    className="h-full w-full object-contain"
+                  />
+                </span>
+              ) : (
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ink-900 text-white">
+                  <Building2 className="h-3.5 w-3.5" />
+                </span>
+              )}
               <div className="min-w-0">
                 <p className="truncate font-display text-xs font-semibold text-ink-900">
-                  {ORGANIZATION_PROFILE.name}
+                  {organizationName}
                 </p>
-                <p className="truncate text-[11px] text-[var(--text-muted)]">
-                  {ORGANIZATION_PROFILE.plan}
+                <p className="truncate text-[11px] capitalize text-[var(--text-muted)]">
+                  {organizationStatus} Organization
                 </p>
               </div>
             </div>
@@ -129,10 +146,10 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       <div className="border-t border-[var(--border-subtle)] p-3.5">
         <div className="mb-2.5 rounded-lg border border-[var(--border-subtle)] bg-ivory-soft px-3 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
-            Demo Workspace
+            Signed In
           </p>
-          <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-            Read-only sample dataset. Backend sync arrives in Part 3.
+          <p className="mt-0.5 truncate text-[11px] leading-snug text-[var(--text-secondary)]">
+            {auth?.user.email ?? "Authenticated organizer session"}
           </p>
         </div>
         <Link

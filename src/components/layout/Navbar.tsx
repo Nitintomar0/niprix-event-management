@@ -58,10 +58,17 @@ export function Navbar() {
 
         <div className="flex items-center gap-2.5">
           <Link
-            href="/dashboard/events"
+            href="/login"
+            className="hidden rounded-md px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:text-ink-900 sm:inline-flex"
+          >
+            Sign in
+          </Link>
+
+          <Link
+            href="/signup"
             className="hidden rounded-md px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:text-ink-900 lg:inline-flex"
           >
-            Events
+            Create Organization
           </Link>
 
           <div className="hidden sm:block">
@@ -118,6 +125,18 @@ export function Navbar() {
               ))}
 
               <div className="pt-3 mt-2 border-t border-[var(--border-subtle)] flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="md" asChild className="w-full">
+                    <Link href="/login" onClick={() => setMobileOpen(false)}>
+                      Sign in
+                    </Link>
+                  </Button>
+                  <Button variant="secondary" size="md" asChild className="w-full">
+                    <Link href="/signup" onClick={() => setMobileOpen(false)}>
+                      Sign up
+                    </Link>
+                  </Button>
+                </div>
                 <Button variant="primary" size="md" asChild className="w-full">
                   <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
                     <LayoutDashboard className="h-4 w-4" />

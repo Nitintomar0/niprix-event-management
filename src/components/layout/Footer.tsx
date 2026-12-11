@@ -79,8 +79,7 @@ export function Footer() {
 
         <div className="flex flex-col justify-between gap-3 text-xs text-[var(--text-on-navy-muted)] sm:flex-row sm:items-center">
           <p>
-            © {BRAND.copyrightYear} {BRAND.name}. UI &amp; Workspace Preview
-            (local demo dataset).
+            © {BRAND.copyrightYear} {BRAND.name}. All rights reserved.
           </p>
           <p>Midnight Ink · Warm Ivory · Royal Cobalt</p>
         </div>

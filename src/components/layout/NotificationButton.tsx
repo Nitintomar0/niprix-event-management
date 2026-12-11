@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, CheckCheck } from "lucide-react";
-import { ORGANIZER_NOTIFICATIONS } from "@/constants/dashboard";
+import { ArrowRight, Bell, CheckCheck, Inbox } from "lucide-react";
 import { MOTION_VARIANTS } from "@/lib/motion";
+import { useDashboardAuth } from "@/providers/DashboardAuthProvider";
 import { cn } from "@/lib/utils";
-import type { OrganizerNotification } from "@/types/dashboard";
+import type { LiveOrganizerNotification } from "@/types/auth";
 
 export function NotificationButton() {
+  const auth = useDashboardAuth();
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState<OrganizerNotification[]>(
-    ORGANIZER_NOTIFICATIONS
-  );
+  const [readIds, setReadIds] = useState<Record<string, boolean>>({});
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const notifications: LiveOrganizerNotification[] = (
+    auth?.notifications ?? []
+  ).map((item) => ({
+    ...item,
+    unread: item.unread && !readIds[item.id],
+  }));
 
   const unreadCount = notifications.filter((item) => item.unread).length;
 
@@ -47,7 +54,11 @@ export function NotificationButton() {
   }, [open]);
 
   const markAllRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
+    const next: Record<string, boolean> = {};
+    for (const item of notifications) {
+      next[item.id] = true;
+    }
+    setReadIds(next);
   };
 
   return (
@@ -79,16 +90,16 @@ export function NotificationButton() {
             exit="exit"
             variants={MOTION_VARIANTS.dropdown}
             role="dialog"
-            aria-label="Organizer notifications"
+            aria-label="Workspace notifications"
             className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-right overflow-hidden rounded-xl border border-[var(--border-default)] bg-surface shadow-[var(--shadow-lg)]"
           >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="font-display text-sm font-semibold text-navy-900">
-                  Notifications
+                  Workspace Alerts
                 </span>
                 {unreadCount > 0 && (
-                  <span className="rounded-full bg-accent-50 px-2 py-0.5 font-mono text-[10px] font-medium text-accent-600">
+                  <span className="rounded-full bg-cobalt-50 px-2 py-0.5 font-mono text-[10px] font-medium text-cobalt-700">
                     {unreadCount} new
                   </span>
                 )}
@@ -106,38 +117,71 @@ export function NotificationButton() {
               )}
             </div>
 
-            <div
-              data-lenis-prevent
-              className="max-h-72 divide-y divide-[var(--border-subtle)] overflow-y-auto"
-            >
-              {notifications.map((item) => (
-                <div
-                  key={item.id}
-                  className={cn(
-                    "px-4 py-3 transition-colors",
-                    item.unread ? "bg-blue-50/40" : "bg-surface"
-                  )}
+            {notifications.length === 0 ? (
+              <div className="px-5 py-7 text-center space-y-2.5">
+                <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-surface-muted text-[var(--text-muted)]">
+                  <Inbox className="h-4 w-4" />
+                </span>
+                <p className="text-xs font-semibold text-ink-900">
+                  All caught up
+                </p>
+                <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  No pending operational alerts for{" "}
+                  {auth?.organization.organizationName ?? "your organization"}.
+                </p>
+                <Link
+                  href="/dashboard/events"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-cobalt-700 hover:underline"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-semibold leading-snug text-navy-900">
-                      {item.title}
-                    </p>
-                    {item.unread && (
-                      <span
-                        aria-hidden="true"
-                        className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500"
-                      />
+                  Open Events Directory
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            ) : (
+              <div
+                data-lenis-prevent
+                className="max-h-72 divide-y divide-[var(--border-subtle)] overflow-y-auto"
+              >
+                {notifications.map((item) => (
+                  <div
+                    key={item.id}
+                    className={cn(
+                      "px-4 py-3 transition-colors",
+                      item.unread ? "bg-blue-50/40" : "bg-surface"
                     )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      {item.href ? (
+                        <Link
+                          href={item.href}
+                          onClick={() => setOpen(false)}
+                          className="text-xs font-semibold leading-snug text-navy-900 hover:text-cobalt-700"
+                        >
+                          {item.title}
+                        </Link>
+                      ) : (
+                        <p className="text-xs font-semibold leading-snug text-navy-900">
+                          {item.title}
+                        </p>
+                      )}
+                      {item.unread && (
+                        <span
+                          aria-hidden="true"
+                          className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-cobalt-600"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {item.detail}
+                    </p>
+                    <p className="mt-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                      {item.timestamp}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {item.detail}
-                  </p>
-                  <p className="mt-1.5 font-mono text-[10px] text-[var(--text-muted)]">
-                    {item.timestamp}
-                  </p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

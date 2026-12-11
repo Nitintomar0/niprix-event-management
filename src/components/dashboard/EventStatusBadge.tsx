@@ -11,6 +11,12 @@ const EVENT_STATUS_STYLES: Record<
     classes:
       "border-[var(--status-active-border)] bg-[var(--status-active-bg)] text-[var(--status-active-text)]",
   },
+  published: {
+    label: "Published",
+    dot: "bg-[var(--status-active-text)]",
+    classes:
+      "border-[var(--status-active-border)] bg-[var(--status-active-bg)] text-[var(--status-active-text)]",
+  },
   upcoming: {
     label: "Upcoming",
     dot: "bg-[var(--status-upcoming-text)]",
@@ -29,12 +35,24 @@ const EVENT_STATUS_STYLES: Record<
     classes:
       "border-[var(--status-completed-border)] bg-[var(--status-completed-bg)] text-[var(--status-completed-text)]",
   },
+  cancelled: {
+    label: "Cancelled",
+    dot: "bg-[var(--status-error-text)]",
+    classes:
+      "border-[var(--status-error-border)] bg-[var(--status-error-bg)] text-[var(--status-error-text)]",
+  },
 };
 
 const REGISTRATION_STATUS_STYLES: Record<
   RegistrationStatus,
   { label: string; dot: string; classes: string }
 > = {
+  pending: {
+    label: "Pending",
+    dot: "bg-[var(--text-secondary)]",
+    classes:
+      "border-[var(--status-draft-border)] bg-[var(--status-draft-bg)] text-[var(--status-draft-text)]",
+  },
   confirmed: {
     label: "Confirmed",
     dot: "bg-[var(--status-info-text)]",

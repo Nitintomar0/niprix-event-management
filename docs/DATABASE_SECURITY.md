@@ -184,3 +184,51 @@ Public participant registration will **not** use direct client `INSERT` access o
 - **Database & Storage Execution Tests ([`database_rls.test.sql`](../supabase/tests/database_rls.test.sql) & [`storage_policies.test.sql`](../supabase/tests/storage_policies.test.sql)) — Pending Remote/Local DB Execution**:
   - `database_rls.test.sql` covers the `auth.users` signup trigger, `anon` read/write boundaries, cross-organization isolation, and `inactive`/`suspended` enforcement inside a rollback transaction.
   - `storage_policies.test.sql` covers anonymous upload blocking, public bucket read configuration, active owner upload/listing/update/delete inside `branding` & `events/{uuid}` folders, cross-organization upload/update/delete blocking, invalid subfolder blocking, and inactive/suspended organization upload blocking. Both files should also be verified end-to-end with two real authenticated Supabase sessions once migrations are applied.
+
+---
+
+## 8. Public Event Availability RPC (`20261210000500_public_event_availability_rpc.sql`)
+
+To render live remaining-seat counts on the public `/event/[slug]` page without granting anonymous visitors any `SELECT` access on `public.registrations`, `public.registration_answers`, or `public.organizations`:
+
+- Function: `public.get_public_event_ticket_summary(target_slug text)`
+- Security attributes: `STABLE`, `SECURITY DEFINER`, `SET search_path = ''`, `REVOKE ALL FROM PUBLIC, anon, authenticated`, `GRANT EXECUTE TO anon, authenticated`.
+- Strict constraints inside the function:
+  1. Accepts a single valid lowercase slug matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` (prevents enumeration or wildcard scans).
+  2. Verifies `events.status = 'published'` AND `organizations.status = 'active'` — returns zero rows for draft, cancelled, nonexistent, or inactive/suspended organization events.
+  3. Returns only active ticket categories (`is_active = true`) alongside non-cancelled aggregate registration counts (`status <> 'cancelled'`), organization public name, and optional logo path.
+  4. Never selects or exposes participant names, emails, phones, registration codes, answer JSONB, or private organization metadata.
+
+---
+
+## 9. Atomic Public Registration, Idempotency & Confirmation Security (`20261210000600_atomic_registration_and_confirmation.sql`)
+
+**Migration Application Dependency**: Apply `20261210000500_public_event_availability_rpc.sql` first, followed by `20261210000600_atomic_registration_and_confirmation.sql` in the Supabase SQL Editor.
+
+- **Atomic Seat Reservation (`public.submit_public_registration`)**:
+  - Locks `public.events` (`FOR UPDATE`) first and `public.ticket_categories` (`FOR UPDATE`) second in strict deadlock-free order.
+  - Verifies `events.status = 'published'`, `organizations.status = 'active'`, `registration_open = true`, authoritative `now()` windows, active ticket status, event capacity ceiling, ticket category capacity, and active form field ownership/options inside the transaction.
+  - Rejects disabled, archived, or foreign `registration_field_id` values and derives `field_key`/`field_label`/`field_type` snapshots strictly from the database.
+- **Idempotency & Concurrency**: Partial unique index `(event_id, idempotency_key)` prevents double-clicks and browser/network retries from reserving a second seat or duplicating answers.
+- **Zero Public Table Grants & Zero-PII Confirmation**:
+  - Anonymous visitors still have zero `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges on `public.registrations`, `public.registration_answers`, `public.registration_email_deliveries`, and `public.registration_rate_limits`.
+  - `public.get_public_registration_confirmation(p_slug, p_confirmation_token)` requires a valid published slug and matching 64-character CSPRNG token and returns only sanitized pass/event details (never participant email, phone, or custom form answers).
+  - `public.registration_rate_limits` stores SHA-256 fingerprints only (never raw IP addresses).
+
+---
+
+## 10. Database-Level Registration Validation Hardening (`20261211000700_harden_registration_rpc_validation.sql`)
+
+Apply **after** `20261210000500` and `20261210000600`. Updates `public.submit_public_registration` (preserving `SECURITY DEFINER`, `SET search_path = ''`, ordered `FOR UPDATE` locks, and exact grants) so direct PostgREST RPC callers cannot bypass custom field validation rules:
+
+- Enforces valid email address formatting for `email` fields and international digit-count bounds (`7`–`15` digits) for `phone` fields.
+- Enforces finite floating-point parsing plus optional `validation_rules.min` / `max` bounds on `number` fields.
+- Enforces strict `YYYY-MM-DD` real calendar date checks on `date` fields.
+- Enforces optional `validation_rules.minLength` / `maxLength` bounds on `short_text` and `long_text` fields.
+
+## Part 12 Participant Management & CSV Export Security
+
+- `/dashboard/participants`, `/dashboard/events/[eventId]/participants`, `getParticipantDetailAction`, and `/api/dashboard/participants/export` use only the authenticated session-scoped Supabase SSR server client (`@supabase/ssr`), never `service_role`.
+- Both `getOrganizationParticipantsWorkspaceData()` and `getEventParticipantsWorkspaceData()` verify `auth.uid()`, confirm an active row in `public.organizations`, and scope every event, ticket category, registration, email delivery, and registration answer query to the organization's owned `events.id` list plus PostgreSQL RLS.
+- `getParticipantDetailAction()` never selects or returns `registrations.confirmation_token`, `registrations.idempotency_key`, or raw `registration_email_deliveries.error_message` internals; it exposes only attendee fields, sanitized delivery status/attempt metadata, and immutable `registration_answers` snapshots (`field_key`, `field_label`, `field_type`, `answer`, including archived fields where `registration_field_id IS NULL`).
+- `/api/dashboard/participants/export` streams at most `MAX_CSV_EXPORT_ROWS = 5000` rows in `500`-row chunks (`CSV_EXPORT_BATCH_SIZE`), rejects oversized filtered exports explicitly with HTTP `422` rather than truncating silently, applies RFC-4180 quoting and leading-character formula sanitization (`'`), and sets `X-Content-Type-Options: nosniff` + `Cache-Control: no-store`.

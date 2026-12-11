@@ -1,73 +1,61 @@
 "use client";
 
-import { useState } from "react";
 import { motion } from "framer-motion";
-import { Badge } from "@/components/ui/badge";
+import { Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { REGISTRATION_ACTIVITY_DATA } from "@/constants/dashboard";
 import { MOTION_TRANSITION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { ActivityRange } from "@/types/dashboard";
+import type {
+  RegistrationStatus,
+  RegistrationStatusBreakdown,
+} from "@/types/dashboard";
 
-const RANGES: ActivityRange[] = ["7D", "30D", "90D"];
+const STATUS_BAR_CLASSES: Record<
+  RegistrationStatus,
+  { bar: string; dot: string }
+> = {
+  pending: {
+    bar: "bg-ink-700",
+    dot: "bg-ink-700",
+  },
+  confirmed: {
+    bar: "bg-cobalt-600",
+    dot: "bg-cobalt-600",
+  },
+  checked_in: {
+    bar: "bg-[#157347]",
+    dot: "bg-[#157347]",
+  },
+  waitlisted: {
+    bar: "bg-coral-500",
+    dot: "bg-coral-500",
+  },
+  cancelled: {
+    bar: "bg-[#b42318]/75",
+    dot: "bg-[#b42318]",
+  },
+};
 
-export function RegistrationActivityCard() {
-  const [range, setRange] = useState<ActivityRange>("7D");
-  const points = REGISTRATION_ACTIVITY_DATA[range];
+interface RegistrationActivityCardProps {
+  breakdown: RegistrationStatusBreakdown;
+}
 
-  const maxValue = Math.max(
-    ...points.map((point) => point.registrations),
-    1
-  );
-  const totalRegistrations = points.reduce(
-    (sum, item) => sum + item.registrations,
-    0
-  );
-  const totalCheckIns = points.reduce((sum, item) => sum + item.checkIns, 0);
+export function RegistrationActivityCard({
+  breakdown,
+}: RegistrationActivityCardProps) {
+  const { total, activeTotal, items } = breakdown;
 
   return (
     <Card className="flex h-full flex-col justify-between border-[var(--border-subtle)] bg-surface p-5 sm:p-6">
       <div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-display text-base font-semibold text-ink-900">
-                Registration Activity
-              </h2>
-              <Badge variant="muted" className="text-[10px]">
-                Demo Telemetry
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Confirmed passes vs. venue check-ins across active programs.
-            </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Activity timeframe"
-            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-surface-muted/70 p-0.5"
-          >
-            {RANGES.map((option) => {
-              const active = option === range;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setRange(option)}
-                  aria-pressed={active}
-                  className={cn(
-                    "relative rounded-md px-2.5 py-1 text-xs font-medium transition-colors tabular-nums cursor-pointer",
-                    active
-                      ? "bg-surface text-ink-900 shadow-[var(--shadow-xs)]"
-                      : "text-[var(--text-muted)] hover:text-ink-900"
-                  )}
-                >
-                  {option}
-                </button>
-              );
-            })}
-          </div>
+        <div>
+          <h2 className="font-display text-base font-semibold text-ink-900">
+            Registration Status Breakdown
+          </h2>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Live attendee distribution across all registration states for your
+            organization.
+          </p>
         </div>
 
         {/* Summary Numbers */}
@@ -75,91 +63,79 @@ export function RegistrationActivityCard() {
           <div>
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
               <span className="h-2 w-2 rounded-xs bg-ink-900" />
-              Registrations ({range})
+              Active Pipeline
             </span>
             <p className="mt-1 font-display text-xl font-semibold text-ink-900 tabular-nums">
-              {totalRegistrations.toLocaleString()}
+              {activeTotal.toLocaleString()}
             </p>
           </div>
           <div>
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
               <span className="h-2 w-2 rounded-xs bg-cobalt-600" />
-              Check-Ins ({range})
+              All Records
             </span>
             <p className="mt-1 font-display text-xl font-semibold text-ink-900 tabular-nums">
-              {totalCheckIns.toLocaleString()}
+              {total.toLocaleString()}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Lightweight Architectural Bar Chart */}
-      <div className="mt-6">
-        <div className="relative flex h-44 items-end justify-between gap-2 border-b border-[var(--border-subtle)] pb-2 sm:gap-3">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 bottom-2 flex flex-col justify-between"
-          >
-            <div className="border-t border-dashed border-[var(--border-subtle)]" />
-            <div className="border-t border-dashed border-[var(--border-subtle)]" />
-            <div className="border-t border-dashed border-[var(--border-subtle)]" />
-          </div>
-
-          {points.map((point) => {
-            const regHeight = Math.max(
-              10,
-              Math.round((point.registrations / maxValue) * 100)
-            );
-            const checkInHeight = Math.max(
-              6,
-              Math.round((point.checkIns / maxValue) * 100)
-            );
+      {/* Live Status Distribution Bars or Empty State */}
+      {total === 0 ? (
+        <div className="mt-6 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-default)] bg-ivory-soft/50 px-5 py-10 text-center">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-surface text-ink-900">
+            <Users className="h-4 w-4" />
+          </span>
+          <p className="mt-3 font-display text-sm font-semibold text-ink-900">
+            No registrations yet
+          </p>
+          <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--text-secondary)]">
+            Once visitors register for your published events, status counts and
+            percentages will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-6 space-y-3.5">
+          {items.map((item) => {
+            const style = STATUS_BAR_CLASSES[item.status];
+            const widthPercent = item.count > 0 ? Math.max(4, item.percentage) : 0;
 
             return (
-              <div
-                key={`${range}-${point.label}`}
-                className="relative z-10 flex h-full flex-1 flex-col items-center justify-end gap-1.5"
-              >
-                <div className="flex h-full w-full max-w-[38px] items-end justify-center gap-1">
+              <div key={item.status} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-2 font-medium text-ink-900">
+                    <span
+                      aria-hidden="true"
+                      className={cn("h-2 w-2 rounded-full", style.dot)}
+                    />
+                    {item.label}
+                  </span>
+                  <span className="font-semibold text-ink-900 tabular-nums">
+                    {item.count.toLocaleString()}{" "}
+                    <span className="font-normal text-[var(--text-muted)]">
+                      ({item.percentage}%)
+                    </span>
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
                   <motion.div
-                    initial={{ scaleY: 0 }}
-                    animate={{ scaleY: 1 }}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
                     transition={MOTION_TRANSITION.smooth}
                     style={{
-                      height: `${regHeight}%`,
-                      transformOrigin: "bottom",
+                      width: `${widthPercent}%`,
+                      transformOrigin: "left",
                     }}
-                    title={`${point.label}: ${point.registrations} registrations`}
-                    className="w-1/2 rounded-t-[4px] bg-ink-900"
-                  />
-                  <motion.div
-                    initial={{ scaleY: 0 }}
-                    animate={{ scaleY: 1 }}
-                    transition={MOTION_TRANSITION.smooth}
-                    style={{
-                      height: `${checkInHeight}%`,
-                      transformOrigin: "bottom",
-                    }}
-                    title={`${point.label}: ${point.checkIns} check-ins`}
-                    className="w-1/2 rounded-t-[4px] bg-cobalt-600"
+                    className={cn("h-full rounded-full", style.bar)}
                   />
                 </div>
               </div>
             );
           })}
         </div>
-
-        <div className="mt-2.5 flex items-center justify-between gap-2 sm:gap-3">
-          {points.map((point) => (
-            <span
-              key={`lbl-${range}-${point.label}`}
-              className="flex-1 text-center text-[11px] font-medium text-[var(--text-muted)] tabular-nums"
-            >
-              {point.label}
-            </span>
-          ))}
-        </div>
-      </div>
+      )}
     </Card>
   );
 }
