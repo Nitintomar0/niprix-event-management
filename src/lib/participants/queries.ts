@@ -4,6 +4,7 @@ import {
   formatEventVenueLabel,
 } from "@/lib/events/formatting";
 import { resolveSafeEventTimeZone } from "@/lib/events/validation";
+import { buildDailyRegistrationTrend } from "@/lib/dashboard/trends";
 import { getEventCapacitySnapshot, getTicketCategoryAvailability } from "@/lib/tickets/capacity";
 import {
   CSV_EXPORT_BATCH_SIZE,
@@ -691,13 +692,16 @@ export async function getEventParticipantsWorkspaceData(
     ticketBelongsScope,
   };
 
-  // Event-level summary counts + filtered count + per-category exact counts
+  const trendCutoffIso = new Date(Date.now() - 16 * 86_400_000).toISOString();
+
+  // Event-level summary counts + filtered count + 14-day trend + per-category exact counts
   const [
     totalRes,
     occupiedRes,
     confirmedRes,
     cancelledRes,
     filteredCountRes,
+    recentTimestampsRes,
     categoryCounts,
   ] = await Promise.all([
     supabase
@@ -723,6 +727,14 @@ export async function getEventParticipantsWorkspaceData(
       supabase.from("registrations").select("id", { count: "exact", head: true }),
       filterConfig
     ),
+    supabase
+      .from("registrations")
+      .select("created_at")
+      .eq("event_id", eventRow.id)
+      .neq("status", "cancelled")
+      .gte("created_at", trendCutoffIso)
+      .order("created_at", { ascending: true })
+      .limit(5000),
     mapWithConcurrency(catRows, CONCURRENCY_LIMIT, async (cat) => {
       const [occRes, confRes, cancRes] = await Promise.all([
         supabase
@@ -760,6 +772,7 @@ export async function getEventParticipantsWorkspaceData(
     confirmedRes.error ||
     cancelledRes.error ||
     filteredCountRes.error ||
+    recentTimestampsRes.error ||
     categoryCounts.some((c) => Boolean(c.error) || c.occupied === null)
   ) {
     return { ok: false, kind: "database_error" };
@@ -866,6 +879,11 @@ export async function getEventParticipantsWorkspaceData(
     nonCancelledRegistrations: occupiedRegistrations,
   };
 
+  const dailyTrend = buildDailyRegistrationTrend(
+    (recentTimestampsRes.data ?? []).map((row) => row.created_at),
+    { windowDays: 14, timeZone: eventTimezone, now }
+  );
+
   const eventAnalytics: EventParticipantsAnalytics = {
     totalRegistrations: totalRes.count ?? 0,
     occupiedRegistrations,
@@ -879,6 +897,7 @@ export async function getEventParticipantsWorkspaceData(
     windowLabel,
     registrationOpen: Boolean(eventRow.registration_open),
     ticketBreakdown,
+    dailyTrend,
   };
 
   const filteredTotalCount = filteredCountRes.count ?? 0;

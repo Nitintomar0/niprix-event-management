@@ -232,3 +232,44 @@ Apply **after** `20261210000500` and `20261210000600`. Updates `public.submit_pu
 - Both `getOrganizationParticipantsWorkspaceData()` and `getEventParticipantsWorkspaceData()` verify `auth.uid()`, confirm an active row in `public.organizations`, and scope every event, ticket category, registration, email delivery, and registration answer query to the organization's owned `events.id` list plus PostgreSQL RLS.
 - `getParticipantDetailAction()` never selects or returns `registrations.confirmation_token`, `registrations.idempotency_key`, or raw `registration_email_deliveries.error_message` internals; it exposes only attendee fields, sanitized delivery status/attempt metadata, and immutable `registration_answers` snapshots (`field_key`, `field_label`, `field_type`, `answer`, including archived fields where `registration_field_id IS NULL`).
 - `/api/dashboard/participants/export` streams at most `MAX_CSV_EXPORT_ROWS = 5000` rows in `500`-row chunks (`CSV_EXPORT_BATCH_SIZE`), rejects oversized filtered exports explicitly with HTTP `422` rather than truncating silently, applies RFC-4180 quoting and leading-character formula sanitization (`'`), and sets `X-Content-Type-Options: nosniff` + `Cache-Control: no-store`.
+
+---
+
+## 11. Private Participant Form Uploads (`20261211000800_bonus_media_templates_uploads.sql`)
+
+- Bucket `niprix-participant-uploads` (`public = false`, max 5 MB, MIME allowlist `application/pdf`, `image/jpeg`, `image/png`, `image/webp`) isolates attendee documents from public event media (`niprix-event-media`).
+- **Rate-Limited Upload Slot Reservation (`reserve_participant_upload_slot`)**:
+  - Invoked via Next.js Server Action `reserveParticipantUploadSlotAction()` using a trusted SHA-256 request header fingerprint (`computeRequesterFingerprint`).
+  - Limits visitors to **10** upload slots per **15 minutes** per event (`upload:{event_id}:{fingerprint}`) and **250** total upload slots per **1 hour** per event (`upload_ev:{event_id}`) inside `public.registration_rate_limits` (zero `anon` direct table privileges).
+  - Mints a short-lived (`15` minute) single-use `upload_uuid` (`upload_slot:{event_id}:{upload_uuid}`, `attempt_count = 1`).
+- **Visitor Upload Boundary (`niprix_participant_uploads_visitor_insert`)**: Anonymous/public visitors can only `INSERT` when `app_private.can_visitor_upload_registration_file(name)` confirms:
+  1. Path length `<= 500`, clean filename (`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`), zero traversal, and valid UUID segments checked safely via `CASE WHEN ... ~* ...` **before** any `::uuid` conversion (never throwing `22P02` on malformed paths).
+  2. Target event is `published`, `registration_open = true`, owned by an `active` organization, within valid registration windows, with an active registration form containing at least one enabled `'file'` field.
+  3. An unexpired single-use `upload_slot` (`attempt_count = 1`) exists and zero objects already reside inside that slot folder (`1` slot = `1` file).
+- **Authoritative Server-Side Registration File Verification (`submit_public_registration`)**:
+  - Validates whole-integer `sizeBytes` and `maxFileSizeMb` (`1`–`5` MB) inside numeric `EXCEPTION` handlers (no uncaught `22P02`/`22003` errors).
+  - Verifies the exact object exists inside `storage.objects` (`bucket_id = 'niprix-participant-uploads'`), confirms authoritative object size and MIME type match, blocks reuse of any `path` across registrations (backed by `registration_answers_unique_file_path_idx`), and consumes the `upload_slot` (`attempt_count = 2`).
+- **Zero Anonymous Reads / Modifications**: `anon` receives **zero** `SELECT`, `UPDATE`, or `DELETE` policies on `niprix-participant-uploads` objects.
+- **Organizer Signed Downloads**: Only active organization owners (`app_private.is_owned_participant_upload_path(name)`) can read objects inside their own organization's event registration folders via short-lived 60-second signed URLs generated in `getParticipantFileSignedUrlAction()` (zero `service_role`).
+
+---
+
+## 12. Platform Admin Governance, Event Moderation & Public Reports (`20261211000900_platform_admin_moderation_audit.sql`)
+
+- **Transaction & Ordering Safety (`000500`–`000900`)**:
+  - Every pending migration is wrapped in `BEGIN; ... COMMIT;` and opens with a `DO $$ ... END $$;` prerequisite and downgrade-prevention check enforcing `000500` → `000600` → `000700` → `000800` → `000900`.
+- **Strict Privilege Separation**:
+  - `public.platform_admins` permits `SELECT` only on a user's own active admin row (`user_id = auth.uid() AND is_active = true`). No public admin signup exists; operators are provisioned manually via SQL.
+  - All `/admin/*` UI routes verify `requirePlatformAdminContext()` on the server via `@supabase/ssr` before loading or rendering any platform data.
+- **Trigger-Protected Event Moderation (`app_private.protect_event_moderation_columns()`)**:
+  - `EXECUTE` on `app_private.protect_event_moderation_columns()` is revoked from `PUBLIC`, `anon`, and `authenticated`.
+  - Rejects any direct or forged (`SET LOCAL app.admin_rpc = 'true'`) tenant-owner attempt to alter `moderation_status`, `moderation_reason`, `moderated_at`, or `moderated_by_user_id`, OR to set `registration_open = true` when `OLD.moderation_status = 'taken_down'` (`SQLSTATE 42501`), allowing changes only when **both** `app.admin_rpc = 'true'` AND `app_private.is_platform_admin()` hold (or in a non-JWT direct `postgres`/`supabase_admin` SQL session).
+  - `admin_moderate_event` resets `app.admin_rpc = ''` immediately after updating `public.events`.
+  - Refreshes `events_public_select_published`, `get_public_event_ticket_summary`, `can_visitor_upload_registration_file`, `reserve_participant_upload_slot`, and `submit_public_registration` (with explicit `REVOKE ALL; GRANT EXECUTE TO anon, authenticated;`) so taken-down events are hidden publicly and block all new uploads and registrations immediately.
+  - **Existing Attendee Pass Policy**: `get_public_registration_confirmation(p_slug, p_confirmation_token)` intentionally preserves read access for previously registered attendees holding a valid 32–64 hex token while `e.status = 'published'` and `o.status = 'active'` (exposing zero PII and zero participant files, and zero ability to create new registrations).
+- **Rate-Limited Visitor Event Reporting & Atomic Report Review**:
+  - `public.event_reports` grants zero direct table `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges to `anon`. Public submissions run strictly through `public.submit_public_event_report` (max 5 reports per 30 minutes per SHA-256 fingerprint).
+  - `public.admin_review_event_report` caps `p_notes` at `500` characters, restricts `p_take_down_event = true` to `p_status = 'resolved'`, validates takedown reason length (`3`–`500` chars) upfront, wraps report + takedown updates in an atomic subtransaction rolling back on `admin_moderate_event` failure, and records an accurate `took_down_event` flag in `public.admin_audit_logs`.
+- **Pending Security Verification**:
+  - Local static/structural and helper checks run via `npm run test:migrations` (`scripts/test-migration-security.mjs`).
+  - Full live PostgreSQL behavioral assertions for `000500`–`000900` are authored in [`supabase/tests/pending_migrations_security.test.sql`](../supabase/tests/pending_migrations_security.test.sql) (transactional `BEGIN; ... ROLLBACK;`) and await execution on a staging/branched PostgreSQL instance once `000500`–`000900` are applied (never run against production without approval).

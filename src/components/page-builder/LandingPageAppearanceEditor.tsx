@@ -1,6 +1,13 @@
 "use client";
 
-import { AlertTriangle, Palette, RotateCcw, Type } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  LayoutTemplate,
+  Palette,
+  RotateCcw,
+  Type,
+} from "lucide-react";
 import {
   BUILDER_COLOR_PRESETS,
   BUILDER_FONT_OPTIONS,
@@ -9,14 +16,22 @@ import {
   DEFAULT_THEME_COLORS,
   getContrastRatio,
   isValidHexColor,
+  normalizeBuilderTemplateKey,
 } from "@/lib/page-builder/validation";
-import type { BuilderFontKey, BuilderThemeConfig } from "@/types/page-builder";
+import {
+  PAGE_BUILDER_TEMPLATES,
+  type BuilderFontKey,
+  type BuilderTemplateKey,
+  type BuilderThemeConfig,
+} from "@/types/page-builder";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface LandingPageAppearanceEditorProps {
+  templateKey: string;
+  onSelectTemplate: (templateKey: BuilderTemplateKey) => void;
   theme: BuilderThemeConfig;
   onChange: (patch: Partial<BuilderThemeConfig>) => void;
 }
@@ -49,9 +64,12 @@ const COLOR_FIELDS: Array<{
 ];
 
 export function LandingPageAppearanceEditor({
+  templateKey,
+  onSelectTemplate,
   theme,
   onChange,
 }: LandingPageAppearanceEditorProps) {
+  const activeTemplateKey = normalizeBuilderTemplateKey(templateKey);
   const bgTextContrast = getContrastRatio(
     theme.backgroundColor,
     theme.textColor
@@ -67,6 +85,84 @@ export function LandingPageAppearanceEditor({
 
   return (
     <div className="space-y-5">
+      {/* Landing Page Template Selector */}
+      <Card className="border-[var(--border-subtle)] bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
+          <LayoutTemplate className="h-4 w-4 text-cobalt-600" />
+          <div>
+            <h3 className="font-display text-sm font-semibold text-ink-900">
+              Page Layout Template
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Switch visual layouts freely without losing any saved sections,
+              media, or registration configuration.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3">
+          {PAGE_BUILDER_TEMPLATES.map((tpl) => {
+            const active = activeTemplateKey === tpl.key;
+            return (
+              <button
+                key={tpl.key}
+                type="button"
+                onClick={() => onSelectTemplate(tpl.key)}
+                className={cn(
+                  "flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer",
+                  active
+                    ? "border-cobalt-600 bg-cobalt-50/75 ring-1 ring-cobalt-600/20"
+                    : "border-[var(--border-subtle)] bg-surface hover:border-[var(--border-default)]"
+                )}
+              >
+                {/* Compact Template Layout Wireframe */}
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-0.5 flex h-12 w-16 shrink-0 flex-col overflow-hidden rounded-lg border border-black/10 p-1.5",
+                    tpl.key === "niprix-modern"
+                      ? "bg-[#172338] text-white"
+                      : tpl.key === "creative-festival"
+                        ? "bg-gradient-to-br from-[#3730A3] via-[#4F46E5] to-[#F43F5E] text-white"
+                        : "bg-[#FAF8F4] text-[#10192A]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="h-1.5 w-6 rounded-full bg-current opacity-85" />
+                    <span className="h-1.5 w-2.5 rounded-full bg-current opacity-40" />
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full rounded bg-current opacity-20" />
+                  <div className="mt-auto grid grid-cols-2 gap-1">
+                    <span className="h-2 rounded-xs bg-current opacity-25" />
+                    <span className="h-2 rounded-xs bg-current opacity-15" />
+                  </div>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink-900">
+                      {tpl.name}
+                    </span>
+                    {active && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-cobalt-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-medium text-cobalt-700">
+                    {tpl.tagline}
+                  </p>
+                  <p className="mt-1 text-[11px] leading-snug text-[var(--text-muted)]">
+                    {tpl.description}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
       {/* Presets */}
       <Card className="border-[var(--border-subtle)] bg-surface p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">

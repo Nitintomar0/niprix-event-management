@@ -145,3 +145,32 @@ To validate Storage blocking for non-active organizations in a controlled enviro
    SET status = 'active'
    WHERE id = '<test-org-a-uuid>';
    ```
+
+---
+
+## 9. Private Participant Document Uploads Bucket (`niprix-participant-uploads`)
+
+Defined by [`supabase/migrations/20261211000800_bonus_media_templates_uploads.sql`](../supabase/migrations/20261211000800_bonus_media_templates_uploads.sql).
+
+### Bucket Configuration (Manual Creation Required Alongside `000800`)
+
+| Setting | Value | Notes |
+|---|---|---|
+| **Bucket ID** | `niprix-participant-uploads` | Create manually in Supabase Storage |
+| **Public** | `false` | **Strictly private** — no public URL CDN downloads |
+| **Maximum File Size** | `5 MB` (`5242880` bytes) | Enforced by bucket config + client/server validation |
+| **Allowed MIME Types** | `application/pdf`, `image/jpeg`, `image/png`, `image/webp` | Documents, IDs, resumes, or attendee images |
+
+### Canonical Private Object Path
+
+```text
+organizations/{organization_id}/events/{event_id}/registrations/{upload_uuid}/{sanitized_filename}
+```
+
+### RLS & Upload-Slot Enforcement Summary
+
+- **Rate-Limited Single-Use Slot Minting (`reserveParticipantUploadSlotAction` -> `public.reserve_participant_upload_slot`)**: Before uploading to `niprix-participant-uploads`, the registration form reserves a server-generated `upload_uuid` tied to the requester's trusted SHA-256 header fingerprint (max `10` uploads per `15` minutes per visitor per event, max `250` per `1` hour per event, `15`-minute upload window TTL).
+- `niprix_participant_uploads_visitor_insert` (`INSERT` for `anon`, `authenticated`): Permitted strictly when `app_private.can_visitor_upload_registration_file(name)` confirms valid path length (`<= 500`) & filename (`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`), `CASE WHEN`-guarded UUID segments, an unexpired unconsumed upload slot with zero existing objects in that folder (`1` slot = `1` file), `events.status = 'published'`, `events.moderation_status = 'approved'` (once `000900` is applied), `events.registration_open = true`, `organizations.status = 'active'`, active registration window, and an active registration form with at least one enabled `'file'` field.
+- **Registration Submission Integrity (`submit_public_registration`)**: Confirms the referenced file actually exists inside `storage.objects` (`niprix-participant-uploads`) with matching authoritative size & MIME type, rejects cross-registration file reuse (enforced via `registration_answers_unique_file_path_idx`), and marks the reserved upload slot consumed (`attempt_count = 2`).
+- `niprix_participant_uploads_owner_select` (`SELECT` for `authenticated`): Active organization owners can read and generate short-lived signed URLs (`createSignedUrl(..., 60)`) strictly inside their own organization and owned event folders (`app_private.is_owned_participant_upload_path(name)`).
+- **Zero Public Listing / Overwrites / Deletions**: Anonymous visitors cannot list, download, update, or delete any object in `niprix-participant-uploads`.

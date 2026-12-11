@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EventLandingPageRenderer } from "@/components/page-builder/EventLandingPageRenderer";
 import { PublicRegistrationSection } from "@/components/public/PublicRegistrationSection";
+import { ReportEventButton } from "@/components/public/ReportEventButton";
 import PublicEventLoading from "@/app/event/[slug]/loading";
 
 export const instant = false;
@@ -181,6 +182,7 @@ async function PublicEventContent({ params }: PublicEventPageProps) {
           publicCtaLabel={publicCtaLabel}
           registrationSlot={
             <PublicRegistrationSection
+              organizationId={event.organizationId}
               eventId={event.id}
               eventSlug={event.slug}
               eventName={event.name}
@@ -192,6 +194,9 @@ async function PublicEventContent({ params }: PublicEventPageProps) {
               availabilityPendingMigration={availabilityPendingMigration}
               theme={page.theme}
             />
+          }
+          reportTriggerSlot={
+            <ReportEventButton eventSlug={event.slug} eventName={event.name} />
           }
           viewportMode="desktop"
         />

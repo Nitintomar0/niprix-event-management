@@ -1,4 +1,6 @@
 import type { RegistrationFieldType } from "@/types/registration-form";
+import { isUploadedFileAnswer } from "@/lib/registration-form/validation";
+import { formatFileSize } from "@/lib/supabase/storage";
 import type { RegistrationStatus } from "@/types/dashboard";
 
 export interface ExportAnswerSnapshot {
@@ -76,6 +78,11 @@ export function formatRegistrationAnswerValue(
   }
   if (typeof answer === "boolean") {
     return answer ? "Yes" : "No";
+  }
+  if (isUploadedFileAnswer(answer)) {
+    const ext =
+      answer.mimeType.split("/")[1]?.toUpperCase() || answer.mimeType;
+    return `${answer.fileName} (${ext}, ${formatFileSize(answer.sizeBytes)})`;
   }
   if (typeof answer === "object") {
     try {

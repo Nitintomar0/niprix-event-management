@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  isSafeHttpUrl,
+  MAX_EVENT_GALLERY_IMAGES,
+  MAX_MEETING_OR_VIDEO_URL_LENGTH,
+  parsePromoVideoEmbed,
+} from "@/lib/events/media-links";
 
 export const MAX_EVENT_NAME_LENGTH = 120;
 export const MAX_EVENT_DESCRIPTION_LENGTH = 2000;
@@ -221,6 +227,20 @@ export const eventFormClientSchema = z
         MAX_VENUE_ADDRESS_LENGTH,
         `Venue address must be ${MAX_VENUE_ADDRESS_LENGTH} characters or fewer.`
       ),
+    onlineMeetingUrl: z
+      .string()
+      .trim()
+      .max(
+        MAX_MEETING_OR_VIDEO_URL_LENGTH,
+        `Meeting URL must be ${MAX_MEETING_OR_VIDEO_URL_LENGTH} characters or fewer.`
+      ),
+    promoVideoUrl: z
+      .string()
+      .trim()
+      .max(
+        MAX_MEETING_OR_VIDEO_URL_LENGTH,
+        `Video URL must be ${MAX_MEETING_OR_VIDEO_URL_LENGTH} characters or fewer.`
+      ),
     organizerName: z
       .string()
       .trim()
@@ -295,6 +315,29 @@ export const eventFormClientSchema = z
         });
       }
     }
+
+    if (
+      data.eventMode === "online" &&
+      data.onlineMeetingUrl.trim().length > 0 &&
+      !isSafeHttpUrl(data.onlineMeetingUrl)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["onlineMeetingUrl"],
+        message: "Enter a valid https:// or http:// online meeting link.",
+      });
+    }
+
+    if (data.promoVideoUrl.trim().length > 0) {
+      const parsedVideo = parsePromoVideoEmbed(data.promoVideoUrl);
+      if (!parsedVideo.ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["promoVideoUrl"],
+          message: parsedVideo.error,
+        });
+      }
+    }
   });
 
 export type EventFormValues = z.infer<typeof eventFormClientSchema>;
@@ -338,6 +381,33 @@ export const eventServerPayloadSchema = z
       .trim()
       .max(MAX_VENUE_ADDRESS_LENGTH)
       .nullable()
+      .optional(),
+    onlineMeetingUrl: z
+      .string()
+      .trim()
+      .max(MAX_MEETING_OR_VIDEO_URL_LENGTH)
+      .refine(
+        (value) => value.length === 0 || isSafeHttpUrl(value),
+        "Enter a valid https:// or http:// online meeting link."
+      )
+      .nullable()
+      .optional(),
+    promoVideoUrl: z
+      .string()
+      .trim()
+      .max(MAX_MEETING_OR_VIDEO_URL_LENGTH)
+      .refine(
+        (value) => value.length === 0 || parsePromoVideoEmbed(value).ok,
+        "Enter a valid YouTube or Vimeo video URL."
+      )
+      .nullable()
+      .optional(),
+    galleryPaths: z
+      .array(z.string().trim().min(1))
+      .max(
+        MAX_EVENT_GALLERY_IMAGES,
+        `You can upload at most ${MAX_EVENT_GALLERY_IMAGES} gallery images.`
+      )
       .optional(),
     organizerName: z.string().trim().min(2).max(120),
     organizerEmail: z.string().trim().email("Enter a valid organizer email."),

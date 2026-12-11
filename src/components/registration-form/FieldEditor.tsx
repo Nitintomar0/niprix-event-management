@@ -25,7 +25,9 @@ import {
   isChoiceFieldType,
 } from "@/lib/registration-form/validation";
 import {
+  ALLOWED_PARTICIPANT_FILE_MIMES,
   REGISTRATION_FIELD_TYPES,
+  type AllowedParticipantFileMime,
   type RegistrationFieldConfig,
   type RegistrationFieldType,
   type RegistrationFormDefinition,
@@ -458,7 +460,8 @@ export function FieldEditor({
                       <div className="grid gap-3.5 sm:grid-cols-2">
                         {field.fieldType !== "radio" &&
                           field.fieldType !== "checkbox" &&
-                          field.fieldType !== "date" && (
+                          field.fieldType !== "date" &&
+                          field.fieldType !== "file" && (
                             <div className="space-y-1.5">
                               <label
                                 htmlFor={`field-placeholder-${field.id}`}
@@ -489,7 +492,8 @@ export function FieldEditor({
                             "space-y-1.5",
                             (field.fieldType === "radio" ||
                               field.fieldType === "checkbox" ||
-                              field.fieldType === "date") &&
+                              field.fieldType === "date" ||
+                              field.fieldType === "file") &&
                               "sm:col-span-2"
                           )}
                         >
@@ -519,32 +523,133 @@ export function FieldEditor({
 
                       {/* Default Value & Type-Specific Rules */}
                       <div className="grid gap-3.5 sm:grid-cols-3">
-                        <div className="space-y-1.5 sm:col-span-1">
-                          <label
-                            htmlFor={`field-default-${field.id}`}
-                            className="text-xs font-semibold text-ink-900"
-                          >
-                            Default Value
-                          </label>
-                          <Input
-                            id={`field-default-${field.id}`}
-                            type={
-                              field.fieldType === "date" ? "date" : "text"
-                            }
-                            value={field.validationRules.defaultValue}
-                            maxLength={MAX_DEFAULT_VALUE_LENGTH}
-                            onChange={(e) =>
-                              onUpdateField({
-                                ...field,
-                                validationRules: {
-                                  ...field.validationRules,
-                                  defaultValue: e.target.value,
-                                },
-                              })
-                            }
-                            placeholder="Optional"
-                          />
-                        </div>
+                        {field.fieldType !== "file" && (
+                          <div className="space-y-1.5 sm:col-span-1">
+                            <label
+                              htmlFor={`field-default-${field.id}`}
+                              className="text-xs font-semibold text-ink-900"
+                            >
+                              Default Value
+                            </label>
+                            <Input
+                              id={`field-default-${field.id}`}
+                              type={
+                                field.fieldType === "date" ? "date" : "text"
+                              }
+                              value={field.validationRules.defaultValue}
+                              maxLength={MAX_DEFAULT_VALUE_LENGTH}
+                              onChange={(e) =>
+                                onUpdateField({
+                                  ...field,
+                                  validationRules: {
+                                    ...field.validationRules,
+                                    defaultValue: e.target.value,
+                                  },
+                                })
+                              }
+                              placeholder="Optional"
+                            />
+                          </div>
+                        )}
+
+                        {field.fieldType === "file" && (
+                          <div className="space-y-3 sm:col-span-3 rounded-xl border border-[var(--border-subtle)] bg-ivory-soft/70 p-3.5">
+                            <div className="grid gap-3 sm:grid-cols-12">
+                              <div className="space-y-1.5 sm:col-span-8">
+                                <span className="block text-xs font-semibold text-ink-900">
+                                  Allowed File Formats
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {ALLOWED_PARTICIPANT_FILE_MIMES.map((mime) => {
+                                    const currentAllowed =
+                                      field.validationRules.allowedFileTypes &&
+                                      field.validationRules.allowedFileTypes
+                                        .length > 0
+                                        ? field.validationRules.allowedFileTypes
+                                        : [...ALLOWED_PARTICIPANT_FILE_MIMES];
+                                    const active =
+                                      currentAllowed.includes(mime);
+                                    const shortLabel =
+                                      mime === "application/pdf"
+                                        ? "PDF"
+                                        : mime.split("/")[1]?.toUpperCase() ??
+                                          mime;
+
+                                    return (
+                                      <button
+                                        key={mime}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = active
+                                            ? currentAllowed.filter(
+                                                (m) => m !== mime
+                                              )
+                                            : [...currentAllowed, mime];
+                                          if (next.length === 0) return;
+                                          onUpdateField({
+                                            ...field,
+                                            validationRules: {
+                                              ...field.validationRules,
+                                              allowedFileTypes:
+                                                next as AllowedParticipantFileMime[],
+                                            },
+                                          });
+                                        }}
+                                        className={cn(
+                                          "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                                          active
+                                            ? "border-cobalt-600 bg-cobalt-50 text-cobalt-800"
+                                            : "border-[var(--border-subtle)] bg-surface text-[var(--text-muted)]"
+                                        )}
+                                      >
+                                        {shortLabel}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5 sm:col-span-4">
+                                <label
+                                  htmlFor={`field-max-mb-${field.id}`}
+                                  className="block text-xs font-semibold text-ink-900"
+                                >
+                                  Max File Size (MB)
+                                </label>
+                                <select
+                                  id={`field-max-mb-${field.id}`}
+                                  value={
+                                    field.validationRules.maxFileSizeMb ?? 5
+                                  }
+                                  onChange={(e) =>
+                                    onUpdateField({
+                                      ...field,
+                                      validationRules: {
+                                        ...field.validationRules,
+                                        maxFileSizeMb: Number(e.target.value),
+                                      },
+                                    })
+                                  }
+                                  className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-xs font-medium text-ink-900"
+                                >
+                                  {[1, 2, 3, 4, 5].map((mb) => (
+                                    <option key={mb} value={mb}>
+                                      {mb} MB max
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              Uploaded files are stored privately inside{" "}
+                              <code className="text-[10.5px]">
+                                niprix-participant-uploads
+                              </code>{" "}
+                              and accessed strictly by your organization via
+                              short-lived signed download links.
+                            </p>
+                          </div>
+                        )}
 
                         {(field.fieldType === "short_text" ||
                           field.fieldType === "long_text") && (

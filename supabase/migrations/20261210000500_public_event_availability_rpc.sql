@@ -21,6 +21,37 @@
 --   - Fixed `SET search_path = ''`, schema-qualified identifiers, least-privilege GRANTs.
 -- =============================================================================
 
+BEGIN;
+
+DO $$
+BEGIN
+  IF to_regclass('public.organizations') IS NULL
+    OR to_regclass('public.events') IS NULL
+    OR to_regclass('public.ticket_categories') IS NULL
+    OR to_regclass('public.registrations') IS NULL
+    OR NOT EXISTS (
+      SELECT 1
+      FROM pg_proc AS p
+      INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'app_private'
+        AND p.proname = 'is_organization_active'
+    )
+  THEN
+    RAISE EXCEPTION 'Migration 20261210000500 requires baseline migrations 20261209000100 and 20261210000200 to be applied first.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'events'
+      AND column_name = 'moderation_status'
+  ) THEN
+    RAISE EXCEPTION 'Migration 20261210000500 cannot overwrite newer moderation checks introduced by 20261211000900.';
+  END IF;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION public.get_public_event_ticket_summary(target_slug text)
 RETURNS TABLE (
   event_id uuid,
@@ -95,4 +126,6 @@ REVOKE ALL ON FUNCTION public.get_public_event_ticket_summary(text) FROM PUBLIC,
 GRANT EXECUTE ON FUNCTION public.get_public_event_ticket_summary(text) TO anon, authenticated;
 
 COMMENT ON FUNCTION public.get_public_event_ticket_summary(text) IS
-  'Returns non-PII aggregate ticket counts and active public categories for a published event owned by an active organization.';
+  'Returns non-PII aggregate ticket counts and active public categories for a published event owned by an active organization. [migration:20261210000500]';
+
+COMMIT;

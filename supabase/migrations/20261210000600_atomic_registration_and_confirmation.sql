@@ -15,6 +15,48 @@
 --        - `public.record_registration_email_delivery(...)` (token-gated delivery status log)
 -- =============================================================================
 
+BEGIN;
+
+DO $$
+DECLARE
+  v_existing_desc text;
+BEGIN
+  IF to_regclass('public.registrations') IS NULL
+    OR to_regclass('public.registration_forms') IS NULL
+    OR to_regclass('public.registration_fields') IS NULL
+    OR to_regclass('public.registration_answers') IS NULL
+    OR to_regclass('public.ticket_categories') IS NULL
+    OR NOT EXISTS (
+      SELECT 1
+      FROM pg_proc AS p
+      INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.proname = 'get_public_event_ticket_summary'
+    )
+  THEN
+    RAISE EXCEPTION 'Migration 20261210000600 requires migrations 20261209000100 through 20261210000500 to be applied first.';
+  END IF;
+
+  SELECT pg_catalog.obj_description(p.oid, 'pg_proc')
+  INTO v_existing_desc
+  FROM pg_proc AS p
+  INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'submit_public_registration'
+  LIMIT 1;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'events'
+      AND column_name IN ('gallery_paths', 'moderation_status')
+  ) OR COALESCE(v_existing_desc, '') ~ '\[migration:(20261211000700|20261211000800|20261211000900)\]' THEN
+    RAISE EXCEPTION 'Migration 20261210000600 cannot overwrite newer submit_public_registration hardening from 20261211000700/000800/000900.';
+  END IF;
+END
+$$;
+
 -- -----------------------------------------------------------------------------
 -- 1. ADD IDEMPOTENCY & CONFIRMATION TOKEN COLUMNS TO REGISTRATIONS
 -- -----------------------------------------------------------------------------
@@ -748,3 +790,8 @@ REVOKE ALL ON FUNCTION public.record_registration_email_delivery(uuid, text, tex
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_registration_email_delivery(uuid, text, text, text, text)
   TO anon, authenticated;
+
+COMMENT ON FUNCTION public.submit_public_registration(text, uuid, text, text, text, text, jsonb, text) IS
+  'Atomically creates a participant registration with idempotency, capacity locking, and server-side rate limiting. [migration:20261210000600]';
+
+COMMIT;

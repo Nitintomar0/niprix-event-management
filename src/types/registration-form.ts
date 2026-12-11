@@ -8,9 +8,27 @@ export const REGISTRATION_FIELD_TYPES = [
   "radio",
   "checkbox",
   "date",
+  "file",
 ] as const;
 
 export type RegistrationFieldType = (typeof REGISTRATION_FIELD_TYPES)[number];
+
+export const ALLOWED_PARTICIPANT_FILE_MIMES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export type AllowedParticipantFileMime =
+  (typeof ALLOWED_PARTICIPANT_FILE_MIMES)[number];
+
+export interface UploadedFileAnswer {
+  path: string;
+  fileName: string;
+  mimeType: AllowedParticipantFileMime;
+  sizeBytes: number;
+}
 
 export const CHOICE_FIELD_TYPES = ["dropdown", "radio", "checkbox"] as const;
 export type ChoiceFieldType = (typeof CHOICE_FIELD_TYPES)[number];
@@ -23,6 +41,8 @@ export interface FieldValidationRules {
   maxLength?: number | null;
   min?: number | null;
   max?: number | null;
+  allowedFileTypes?: AllowedParticipantFileMime[] | null;
+  maxFileSizeMb?: number | null;
 }
 
 export interface RegistrationFieldConfig {
@@ -61,4 +81,8 @@ export interface RegistrationFormEventContext {
   status: "draft" | "published" | "cancelled";
 }
 
-export type DynamicAnswerValue = string | string[];
+export type DynamicAnswerValue =
+  | string
+  | string[]
+  | UploadedFileAnswer
+  | null;

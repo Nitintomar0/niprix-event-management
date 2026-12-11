@@ -1,9 +1,15 @@
 import { z } from "zod";
 import { validateEventSlug } from "@/lib/publishing/slug";
-import { validateDynamicFormSubmission } from "@/lib/registration-form/validation";
-import type {
-  DynamicAnswerValue,
-  RegistrationFieldConfig,
+import {
+  isUploadedFileAnswer,
+  validateDynamicFormSubmission,
+} from "@/lib/registration-form/validation";
+import { isValidParticipantUploadPathForEvent } from "@/lib/supabase/storage";
+import {
+  ALLOWED_PARTICIPANT_FILE_MIMES,
+  type AllowedParticipantFileMime,
+  type DynamicAnswerValue,
+  type RegistrationFieldConfig,
 } from "@/types/registration-form";
 
 const UUID_REGEX =
@@ -12,6 +18,19 @@ const UUID_REGEX =
 export const MAX_PUBLIC_ANSWER_ENTRIES = 50;
 export const MAX_SINGLE_ANSWER_LENGTH = 5000;
 export const MAX_CHECKBOX_SELECTED_ITEMS = 50;
+
+const uploadedFileAnswerSchema = z
+  .object({
+    path: z.string().trim().min(1).max(500),
+    fileName: z.string().trim().min(1).max(200),
+    mimeType: z.enum(ALLOWED_PARTICIPANT_FILE_MIMES),
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+  })
+  .strict();
 
 const answerValueSchema = z.union([
   z
@@ -23,6 +42,8 @@ const answerValueSchema = z.union([
   z
     .array(z.string().max(300))
     .max(MAX_CHECKBOX_SELECTED_ITEMS, "Too many selected options."),
+  uploadedFileAnswerSchema,
+  z.null(),
 ]);
 
 export const publicRegistrationSubmissionSchema = z
@@ -115,8 +136,17 @@ export function validateAndPreparePublicRegistration(params: {
   answers: Record<string, DynamicAnswerValue>;
   fallbackName?: string;
   fallbackEmail?: string;
+  organizationId?: string;
+  eventId?: string;
 }): ServerSubmissionValidationResult {
-  const { enabledFields, answers, fallbackName, fallbackEmail } = params;
+  const {
+    enabledFields,
+    answers,
+    fallbackName,
+    fallbackEmail,
+    organizationId,
+    eventId,
+  } = params;
 
   const activeFields = enabledFields
     .filter((f) => f.isEnabled)
@@ -196,14 +226,26 @@ export function validateAndPreparePublicRegistration(params: {
 
   const rpcAnswers = activeFields.map((field) => {
     const rawVal = answers[field.fieldKey];
-    const normalizedAnswer: DynamicAnswerValue =
-      field.fieldType === "checkbox"
-        ? Array.isArray(rawVal)
-          ? rawVal.map((v) => v.trim()).filter((v) => v.length > 0)
-          : []
-        : typeof rawVal === "string"
-          ? rawVal.trim()
-          : "";
+    let normalizedAnswer: DynamicAnswerValue = "";
+
+    if (field.fieldType === "checkbox") {
+      normalizedAnswer = Array.isArray(rawVal)
+        ? rawVal.map((v) => v.trim()).filter((v) => v.length > 0)
+        : [];
+    } else if (field.fieldType === "file") {
+      normalizedAnswer = isUploadedFileAnswer(rawVal)
+        ? {
+            path: rawVal.path.trim(),
+            fileName: rawVal.fileName.trim(),
+            mimeType: rawVal.mimeType
+              .toLowerCase()
+              .trim() as AllowedParticipantFileMime,
+            sizeBytes: Math.round(rawVal.sizeBytes),
+          }
+        : null;
+    } else {
+      normalizedAnswer = typeof rawVal === "string" ? rawVal.trim() : "";
+    }
 
     return {
       registration_field_id: field.id,
@@ -211,6 +253,30 @@ export function validateAndPreparePublicRegistration(params: {
       answer: normalizedAnswer,
     };
   });
+
+  if (organizationId && eventId) {
+    for (const field of activeFields) {
+      if (field.fieldType !== "file") continue;
+      const val = answers[field.fieldKey];
+      if (!isUploadedFileAnswer(val)) continue;
+      if (
+        !isValidParticipantUploadPathForEvent(
+          val.path.trim(),
+          organizationId,
+          eventId
+        )
+      ) {
+        return {
+          ok: false,
+          code: "validation_error",
+          error: `Uploaded file path for ${field.label} does not belong to this event.`,
+          fieldErrors: {
+            [field.fieldKey]: "Invalid upload path for this event.",
+          },
+        };
+      }
+    }
+  }
 
   return {
     ok: true,

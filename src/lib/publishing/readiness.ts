@@ -16,9 +16,10 @@ import {
 } from "@/lib/tickets/capacity";
 import { validateEventSlug } from "@/lib/publishing/slug";
 import {
-  PAGE_BUILDER_TEMPLATE_KEY,
+  PAGE_BUILDER_TEMPLATE_KEYS,
   type BuilderEventContext,
   type BuilderSection,
+  type BuilderTemplateKey,
 } from "@/types/page-builder";
 import type { RegistrationFieldConfig } from "@/types/registration-form";
 import type { EventLifecycleStatus, TicketCategoryRecord } from "@/types/tickets";
@@ -233,7 +234,9 @@ export function evaluateEventPublishReadiness(
       fixLabel: "Open Page Builder",
     });
   } else {
-    const templateSupported = page.templateKey === PAGE_BUILDER_TEMPLATE_KEY;
+    const templateSupported = PAGE_BUILDER_TEMPLATE_KEYS.includes(
+      page.templateKey as BuilderTemplateKey
+    );
     const dummyContext: Pick<
       BuilderEventContext,
       "name" | "description" | "eventBannerPath"

@@ -4,20 +4,31 @@ import { useState } from "react";
 import {
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   Globe,
   HelpCircle,
+  Images,
   Mail,
   MapPin,
   Phone,
+  PlayCircle,
   Sparkles,
   Ticket,
   Users,
+  Video,
+  X,
 } from "lucide-react";
 import { getBuilderFontCss } from "@/lib/page-builder/defaults";
-import { getReadableForeground } from "@/lib/page-builder/validation";
+import {
+  getReadableForeground,
+  normalizeBuilderTemplateKey,
+} from "@/lib/page-builder/validation";
+import { isSafeHttpUrl, parsePromoVideoEmbed } from "@/lib/events/media-links";
 import { DynamicRegistrationForm } from "@/components/registration-form/DynamicRegistrationForm";
+import { PAGE_BUILDER_TEMPLATES } from "@/types/page-builder";
 import type {
   BuilderEventContext,
   BuilderPageState,
@@ -49,6 +60,7 @@ interface EventLandingPageRendererProps {
   publicStatusLabel?: string;
   publicCtaLabel?: string;
   registrationSlot?: React.ReactNode;
+  reportTriggerSlot?: React.ReactNode;
   viewportMode?: "desktop" | "mobile";
   className?: string;
 }
@@ -94,11 +106,35 @@ export function EventLandingPageRenderer({
   publicStatusLabel,
   publicCtaLabel,
   registrationSlot,
+  reportTriggerSlot,
   viewportMode = "desktop",
   className,
 }: EventLandingPageRendererProps) {
   const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({});
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const isMobile = viewportMode === "mobile";
+
+  const activeTemplateKey = normalizeBuilderTemplateKey(page.templateKey);
+  const activeTemplateMeta =
+    PAGE_BUILDER_TEMPLATES.find((item) => item.key === activeTemplateKey) ??
+    PAGE_BUILDER_TEMPLATES[0];
+
+  const isFestivalTemplate = activeTemplateKey === "creative-festival";
+  const isMinimalTemplate = activeTemplateKey === "minimal-professional";
+
+  const galleryItems = event.galleryItems ?? [];
+  const promoVideoUrlRaw = event.promoVideoUrl?.trim() || "";
+  const promoVideoParsed = promoVideoUrlRaw
+    ? parsePromoVideoEmbed(promoVideoUrlRaw)
+    : null;
+  const safePromoFallbackHref =
+    promoVideoUrlRaw && isSafeHttpUrl(promoVideoUrlRaw)
+      ? promoVideoUrlRaw
+      : null;
+  const safeOnlineMeetingUrl =
+    event.eventMode === "online" && isSafeHttpUrl(event.onlineMeetingUrl)
+      ? event.onlineMeetingUrl!.trim()
+      : null;
 
   const { theme } = page;
   const primaryFg = getReadableForeground(theme.primaryColor);
@@ -568,7 +604,7 @@ export function EventLandingPageRenderer({
                 </p>
               )}
 
-              {section.content.mapUrl.trim() && (
+              {event.eventMode === "offline" && section.content.mapUrl.trim() && (
                 <div className="pt-1">
                   <a
                     href={section.content.mapUrl}
@@ -581,6 +617,24 @@ export function EventLandingPageRenderer({
                     }}
                   >
                     Open map &amp; directions
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )}
+
+              {safeOnlineMeetingUrl && (
+                <div className="pt-1">
+                  <a
+                    href={safeOnlineMeetingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: theme.accentColor,
+                      color: accentFg,
+                    }}
+                  >
+                    Join Online Session
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 </div>
@@ -757,148 +811,358 @@ export function EventLandingPageRenderer({
       }}
     >
       {/* Template Hero & Branding Header */}
-      <header
-        className="relative overflow-hidden"
-        style={{
-          backgroundColor: theme.primaryColor,
-          color: primaryFg,
-        }}
-      >
-        {bannerUrl ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={bannerUrl}
-              alt={`${heroTitle} banner`}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
+      {isMinimalTemplate ? (
+        <header
+          className="border-b border-t-4"
+          style={{
+            borderTopColor: theme.accentColor,
+            borderBottomColor: isDarkCanvas
+              ? "rgba(255, 255, 255, 0.14)"
+              : "rgba(16, 25, 42, 0.10)",
+          }}
+        >
+          <div
+            className={cn(
+              "mx-auto max-w-4xl space-y-6",
+              isMobile ? "px-5 py-7" : "px-8 py-10"
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {event.organizationLogoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={event.organizationLogoUrl}
+                    alt={event.organizationName}
+                    className="h-8 w-8 shrink-0 rounded-lg border border-black/10 bg-white object-contain p-0.5"
+                  />
+                ) : (
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold"
+                    style={{
+                      backgroundColor: theme.primaryColor,
+                      color: primaryFg,
+                    }}
+                  >
+                    {event.organizationName.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+                <span className="truncate text-xs font-semibold tracking-wide opacity-85">
+                  {event.organizationName}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+                {renderMode === "public" && publicStatusLabel && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 font-semibold"
+                    style={{
+                      backgroundColor: theme.accentColor,
+                      color: accentFg,
+                    }}
+                  >
+                    {publicStatusLabel}
+                  </span>
+                )}
+                <span className="rounded-full border border-current/15 px-2.5 py-0.5 opacity-80">
+                  {event.category}
+                </span>
+                <span className="rounded-full border border-current/15 px-2.5 py-0.5 opacity-80">
+                  {event.eventMode === "online" ? "Online" : "In-Person"}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className={cn(
+                "grid gap-6 items-center",
+                bannerUrl && !isMobile ? "md:grid-cols-12" : "grid-cols-1"
+              )}
+            >
+              <div className={cn("space-y-3", bannerUrl && !isMobile && "md:col-span-7")}>
+                {page.heading.trim() &&
+                  theme.heroHeading.trim() &&
+                  page.heading.trim() !== theme.heroHeading.trim() && (
+                    <p
+                      className="text-[11px] font-semibold uppercase tracking-[0.14em]"
+                      style={{ color: theme.accentColor }}
+                    >
+                      {page.heading}
+                    </p>
+                  )}
+
+                <h1
+                  className={cn(
+                    "font-semibold leading-[1.1] tracking-tight",
+                    isMobile ? "text-2xl" : "text-3xl sm:text-4xl"
+                  )}
+                  style={{ fontFamily: headingFontCss }}
+                >
+                  {heroTitle}
+                </h1>
+
+                {heroSubtitle && (
+                  <p className="text-sm leading-relaxed opacity-80 sm:text-base">
+                    {heroSubtitle}
+                  </p>
+                )}
+              </div>
+
+              {bannerUrl && (
+                <div
+                  className={cn(
+                    "overflow-hidden rounded-2xl border border-current/10",
+                    !isMobile && "md:col-span-5"
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={bannerUrl}
+                    alt={`${heroTitle} banner`}
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-4 border-t border-current/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs opacity-85">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5" />
+                  {event.dateLabel} · {event.timeLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  {event.eventMode === "online" ? (
+                    <Globe className="h-3.5 w-3.5" />
+                  ) : (
+                    <MapPin className="h-3.5 w-3.5" />
+                  )}
+                  {event.eventMode === "online"
+                    ? "Online Event"
+                    : event.venueName || "Venue TBD"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Users className="h-3.5 w-3.5" />
+                  Capacity {event.maxCapacity.toLocaleString()}
+                </span>
+              </div>
+
+              <a
+                href="#preview-registration"
+                className="inline-flex shrink-0 items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: theme.primaryColor,
+                  color: primaryFg,
+                }}
+              >
+                {renderMode === "public"
+                  ? publicCtaLabel ?? "View Registration Details"
+                  : registrationForm
+                    ? "Preview Registration Form"
+                    : "Registration Opens on Publish"}
+              </a>
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header
+          className="relative overflow-hidden"
+          style={{
+            backgroundColor: theme.primaryColor,
+            color: primaryFg,
+            backgroundImage:
+              isFestivalTemplate && !bannerUrl
+                ? `linear-gradient(135deg, ${theme.primaryColor} 0%, ${theme.accentColor} 78%, ${theme.primaryColor} 100%)`
+                : undefined,
+          }}
+        >
+          {bannerUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={bannerUrl}
+                alt={`${heroTitle} banner`}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{
+                  background: isFestivalTemplate
+                    ? `linear-gradient(135deg, ${theme.primaryColor}D9 0%, ${theme.accentColor}99 55%, ${theme.primaryColor}EE 100%)`
+                    : `linear-gradient(180deg, ${theme.primaryColor}CC 0%, ${theme.primaryColor}EE 100%)`,
+                }}
+              />
+            </>
+          ) : (
             <div
               aria-hidden="true"
-              className="absolute inset-0"
+              className="absolute inset-0 opacity-30"
               style={{
-                background: `linear-gradient(180deg, ${theme.primaryColor}CC 0%, ${theme.primaryColor}EE 100%)`,
+                backgroundImage: isFestivalTemplate
+                  ? `radial-gradient(circle at 18% 20%, rgba(255,255,255,0.28) 0%, transparent 45%), radial-gradient(circle at 85% 75%, ${theme.accentColor} 0%, transparent 55%)`
+                  : `radial-gradient(circle at 80% 20%, ${theme.accentColor} 0%, transparent 55%)`,
               }}
             />
-          </>
-        ) : (
+          )}
+
           <div
-            aria-hidden="true"
-            className="absolute inset-0 opacity-25"
-            style={{
-              backgroundImage: `radial-gradient(circle at 80% 20%, ${theme.accentColor} 0%, transparent 55%)`,
-            }}
-          />
-        )}
-
-        <div className={cn("relative z-10 mx-auto max-w-4xl", isMobile ? "px-5 py-7" : "px-8 py-10")}>
-          {/* Top Brand Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {event.organizationLogoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={event.organizationLogoUrl}
-                  alt={event.organizationName}
-                  className="h-8 w-8 shrink-0 rounded-lg border border-white/20 bg-white object-contain p-0.5"
-                />
-              ) : (
-                <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold"
-                  style={{
-                    backgroundColor: theme.accentColor,
-                    color: accentFg,
-                  }}
-                >
-                  {event.organizationName.slice(0, 2).toUpperCase()}
-                </span>
-              )}
-              <span className="truncate text-xs font-semibold tracking-wide opacity-90">
-                {event.organizationName}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {renderMode === "public" && publicStatusLabel && (
-                <span className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
-                  {publicStatusLabel}
-                </span>
-              )}
-              <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
-                {event.category}
-              </span>
-              <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
-                {event.eventMode === "online" ? "Online" : "In-Person"}
-              </span>
-            </div>
-          </div>
-
-          {/* Hero Copy */}
-          <div className="mt-7 max-w-2xl space-y-3">
-            {page.heading.trim() &&
-              theme.heroHeading.trim() &&
-              page.heading.trim() !== theme.heroHeading.trim() && (
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] opacity-80">
-                  {page.heading}
-                </p>
-              )}
-
-            <h1
-              className={cn(
-                "font-semibold leading-tight tracking-tight",
-                isMobile ? "text-2xl" : "text-3xl sm:text-4xl"
-              )}
-              style={{ fontFamily: headingFontCss }}
-            >
-              {heroTitle}
-            </h1>
-
-            {heroSubtitle && (
-              <p className="text-sm leading-relaxed opacity-90 sm:text-base">
-                {heroSubtitle}
-              </p>
+            className={cn(
+              "relative z-10 mx-auto max-w-4xl",
+              isMobile ? "px-5 py-7" : isFestivalTemplate ? "px-8 py-12" : "px-8 py-10"
             )}
-          </div>
-
-          {/* Event Logistics & Registration Placeholder CTA */}
-          <div className="mt-7 flex flex-col gap-4 border-t border-white/15 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs opacity-90">
-              <span className="inline-flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" />
-                {event.dateLabel} · {event.timeLabel}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                {event.eventMode === "online" ? (
-                  <Globe className="h-3.5 w-3.5" />
+          >
+            {/* Top Brand Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {event.organizationLogoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={event.organizationLogoUrl}
+                    alt={event.organizationName}
+                    className="h-8 w-8 shrink-0 rounded-lg border border-white/20 bg-white object-contain p-0.5"
+                  />
                 ) : (
-                  <MapPin className="h-3.5 w-3.5" />
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold"
+                    style={{
+                      backgroundColor: theme.accentColor,
+                      color: accentFg,
+                    }}
+                  >
+                    {event.organizationName.slice(0, 2).toUpperCase()}
+                  </span>
                 )}
-                {event.eventMode === "online"
-                  ? "Online Event"
-                  : event.venueName || "Venue TBD"}
-              </span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Users className="h-3.5 w-3.5" />
-                Capacity {event.maxCapacity.toLocaleString()}
-              </span>
+                <span className="truncate text-xs font-semibold tracking-wide opacity-90">
+                  {event.organizationName}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {renderMode === "public" && publicStatusLabel && (
+                  <span className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
+                    {publicStatusLabel}
+                  </span>
+                )}
+                <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
+                  {event.category}
+                </span>
+                <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
+                  {event.eventMode === "online" ? "Online" : "In-Person"}
+                </span>
+              </div>
             </div>
 
-            <a
-              href="#preview-registration"
-              className="inline-flex shrink-0 items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: theme.accentColor,
-                color: accentFg,
-              }}
+            {/* Hero Copy (Split conference layout vs festival center spotlight) */}
+            <div
+              className={cn(
+                "mt-7 gap-6",
+                !isMobile && !isFestivalTemplate
+                  ? "grid md:grid-cols-12 md:items-end"
+                  : "space-y-4 text-left"
+              )}
             >
-              {renderMode === "public"
-                ? publicCtaLabel ?? "View Registration Details"
-                : registrationForm
-                  ? "Preview Registration Form"
-                  : "Registration Opens on Publish"}
-            </a>
+              <div
+                className={cn(
+                  "space-y-3",
+                  !isMobile && !isFestivalTemplate
+                    ? "md:col-span-8"
+                    : "max-w-2xl"
+                )}
+              >
+                {page.heading.trim() &&
+                  theme.heroHeading.trim() &&
+                  page.heading.trim() !== theme.heroHeading.trim() && (
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] opacity-80">
+                      {page.heading}
+                    </p>
+                  )}
+
+                <h1
+                  className={cn(
+                    "font-semibold leading-tight tracking-tight",
+                    isFestivalTemplate
+                      ? isMobile
+                        ? "text-3xl font-bold"
+                        : "text-4xl sm:text-5xl font-bold"
+                      : isMobile
+                        ? "text-2xl"
+                        : "text-3xl sm:text-4xl"
+                  )}
+                  style={{ fontFamily: headingFontCss }}
+                >
+                  {heroTitle}
+                </h1>
+
+                {heroSubtitle && (
+                  <p className="text-sm leading-relaxed opacity-90 sm:text-base">
+                    {heroSubtitle}
+                  </p>
+                )}
+              </div>
+
+              {!isMobile && !isFestivalTemplate && (
+                <div className="md:col-span-4 rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-xs space-y-2 text-xs">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] opacity-75">
+                    Event Snapshot
+                  </p>
+                  <p className="font-semibold leading-snug">
+                    {event.dateLabel}
+                  </p>
+                  <p className="opacity-85">{event.timeLabel}</p>
+                  <p className="border-t border-white/15 pt-2 opacity-90">
+                    {event.eventMode === "online"
+                      ? "Hosted Online"
+                      : event.venueName || "Venue TBD"}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Event Logistics & Registration CTA */}
+            <div className="mt-7 flex flex-col gap-4 border-t border-white/15 pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs opacity-90">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5" />
+                  {event.dateLabel} · {event.timeLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  {event.eventMode === "online" ? (
+                    <Globe className="h-3.5 w-3.5" />
+                  ) : (
+                    <MapPin className="h-3.5 w-3.5" />
+                  )}
+                  {event.eventMode === "online"
+                    ? "Online Event"
+                    : event.venueName || "Venue TBD"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Users className="h-3.5 w-3.5" />
+                  Capacity {event.maxCapacity.toLocaleString()}
+                </span>
+              </div>
+
+              <a
+                href="#preview-registration"
+                className={cn(
+                  "inline-flex shrink-0 items-center justify-center px-4 py-2 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90",
+                  isFestivalTemplate ? "rounded-full px-5 py-2.5" : "rounded-lg"
+                )}
+                style={{
+                  backgroundColor: theme.accentColor,
+                  color: accentFg,
+                }}
+              >
+                {renderMode === "public"
+                  ? publicCtaLabel ?? "View Registration Details"
+                  : registrationForm
+                    ? "Preview Registration Form"
+                    : "Registration Opens on Publish"}
+              </a>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Section Navigation Bar */}
       {visibleSections.length > 0 && (
@@ -1011,6 +1275,144 @@ export function EventLandingPageRenderer({
               {renderSectionContent(section)}
             </section>
           ))
+        )}
+
+        {/* Event Promotional Video Showcase (YouTube / Vimeo Safe Embed) */}
+        {(promoVideoParsed?.ok || safePromoFallbackHref) && (
+          <section
+            id="preview-promo-video"
+            className="scroll-mt-6 space-y-4 border-t border-current/10 pt-8"
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="h-5 w-1 rounded-full"
+                style={{ backgroundColor: theme.accentColor }}
+              />
+              <h2
+                className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl"
+                style={{ fontFamily: headingFontCss }}
+              >
+                <Video className="h-5 w-5 opacity-75" />
+                Event Video Preview
+              </h2>
+            </div>
+
+            {promoVideoParsed?.ok ? (
+              <div
+                className={cn(
+                  "overflow-hidden border shadow-sm",
+                  isFestivalTemplate ? "rounded-3xl" : "rounded-2xl"
+                )}
+                style={cardSurfaceStyle}
+              >
+                <div className="aspect-video w-full bg-black">
+                  <iframe
+                    src={promoVideoParsed.embedUrl}
+                    title={`${heroTitle} promotional video`}
+                    className="h-full w-full border-0"
+                    loading="lazy"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              </div>
+            ) : (
+              safePromoFallbackHref && (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-5"
+                  style={cardSurfaceStyle}
+                >
+                  <div className="flex items-center gap-3">
+                    <PlayCircle
+                      className="h-6 w-6 shrink-0"
+                      style={{ color: theme.accentColor }}
+                    />
+                    <div>
+                      <p className="text-sm font-semibold">
+                        Watch Event Promotional Video
+                      </p>
+                      <p className="text-xs opacity-75">
+                        Opens safely on an external video provider.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={safePromoFallbackHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: theme.accentColor,
+                      color: accentFg,
+                    }}
+                  >
+                    Watch Video
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )
+            )}
+          </section>
+        )}
+
+        {/* Event Photo Gallery Showcase + Interactive Lightbox */}
+        {galleryItems.length > 0 && (
+          <section
+            id="preview-gallery"
+            className="scroll-mt-6 space-y-4 border-t border-current/10 pt-8"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="h-5 w-1 rounded-full"
+                  style={{ backgroundColor: theme.accentColor }}
+                />
+                <h2
+                  className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl"
+                  style={{ fontFamily: headingFontCss }}
+                >
+                  <Images className="h-5 w-5 opacity-75" />
+                  Event Gallery
+                </h2>
+              </div>
+              <span className="text-xs font-medium opacity-70 tabular-nums">
+                {galleryItems.length}{" "}
+                {galleryItems.length === 1 ? "photo" : "photos"}
+              </span>
+            </div>
+
+            <div
+              className={cn(
+                "grid gap-3",
+                isMobile ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+              )}
+            >
+              {galleryItems.map((item, idx) => (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  aria-label={`Open gallery photo ${idx + 1}`}
+                  className={cn(
+                    "group relative aspect-[4/3] overflow-hidden border bg-black/5 text-left transition-transform hover:-translate-y-0.5 cursor-pointer",
+                    isFestivalTemplate ? "rounded-2xl" : "rounded-xl"
+                  )}
+                  style={cardSurfaceStyle}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.url}
+                    alt={`${heroTitle} gallery photo ${idx + 1}`}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Integrated Registration Form Preview (Part 8 Reusable Renderer) */}
@@ -1131,11 +1533,88 @@ export function EventLandingPageRenderer({
       </main>
 
       {/* Clean Footer */}
-      <footer className="border-t border-black/10 bg-black/[0.025] px-6 py-4 text-center text-[11px] opacity-70">
-        {renderMode === "public"
-          ? `${event.organizationName} · Hosted with NIPRIX Event Management`
-          : `${event.organizationName} · Powered by NIPRIX Event Management (Template: NIPRIX Modern Event)`}
+      <footer className="border-t border-black/10 bg-black/[0.025] px-6 py-4 text-center text-[11px] opacity-75">
+        <div className="mx-auto flex max-w-4xl flex-col items-center justify-between gap-2 sm:flex-row">
+          <span>
+            {renderMode === "public"
+              ? `${event.organizationName} · Hosted with NIPRIX Event Management`
+              : `${event.organizationName} · Template: ${activeTemplateMeta?.name ?? "Modern Conference"} · Powered by NIPRIX`}
+          </span>
+          {renderMode === "public" && reportTriggerSlot ? (
+            <div>{reportTriggerSlot}</div>
+          ) : null}
+        </div>
       </footer>
+
+      {/* Accessible Gallery Lightbox Modal */}
+      {lightboxIndex !== null && galleryItems[lightboxIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Event photo ${lightboxIndex + 1} of ${galleryItems.length}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="relative max-h-[90vh] w-full max-w-4xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-xs text-white/90">
+              <span className="font-medium tabular-nums">
+                Photo {lightboxIndex + 1} of {galleryItems.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                aria-label="Close gallery viewer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative overflow-hidden rounded-2xl bg-black">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={galleryItems[lightboxIndex].url}
+                alt={`${heroTitle} gallery photo ${lightboxIndex + 1}`}
+                className="max-h-[75vh] w-full object-contain"
+              />
+            </div>
+
+            {galleryItems.length > 1 && (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex((prev) =>
+                      prev === null
+                        ? null
+                        : (prev - 1 + galleryItems.length) % galleryItems.length
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/25 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex((prev) =>
+                      prev === null ? null : (prev + 1) % galleryItems.length
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/25 cursor-pointer"
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

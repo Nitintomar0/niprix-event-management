@@ -1,13 +1,22 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+  AllowedParticipantFileMime,
+  UploadedFileAnswer,
+} from "@/types/registration-form";
 
 export const EVENT_MEDIA_BUCKET = "niprix-event-media";
+export const PARTICIPANT_UPLOADS_BUCKET = "niprix-participant-uploads";
 export const MAX_LOGO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_PARTICIPANT_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export const ALLOWED_LOGO_MIME_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
 ] as const;
+
+export const ALLOWED_PARTICIPANT_MIME_TYPES: readonly AllowedParticipantFileMime[] =
+  ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 
 const MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -87,7 +96,12 @@ export function buildOrganizationLogoPath(
   return `organizations/${organizationId}/branding/logo-${Date.now()}-${getUniqueSuffix()}.${ext}`;
 }
 
-export type EventMediaKind = "banner" | "logo" | "page-banner" | "section-image";
+export type EventMediaKind =
+  | "banner"
+  | "logo"
+  | "gallery"
+  | "page-banner"
+  | "section-image";
 
 export function buildEventMediaPath(
   organizationId: string,
@@ -113,6 +127,230 @@ export function isValidEventMediaPathForOwner(
   }
   const fileName = objectPath.slice(prefix.length);
   return fileName.length > 0 && !fileName.includes("/");
+}
+
+export function sanitizeParticipantUploadFilename(fileName: string): string {
+  const normalized = fileName
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+  return normalized.slice(0, 80) || "document";
+}
+
+export function buildParticipantUploadPath(
+  organizationId: string,
+  eventId: string,
+  originalFileName: string,
+  explicitFolderUuid?: string
+): string {
+  const folderUuid =
+    explicitFolderUuid && UUID_PATTERN.test(explicitFolderUuid)
+      ? explicitFolderUuid.toLowerCase()
+      : typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now().toString(16).padStart(8, "0")}-0000-4000-8000-${Math.random()
+            .toString(16)
+            .slice(2, 14)
+            .padStart(12, "0")}`;
+  const cleanName = sanitizeParticipantUploadFilename(originalFileName);
+  return `organizations/${organizationId}/events/${eventId}/registrations/${folderUuid}/${cleanName}`;
+}
+
+export function isValidParticipantUploadPathForEvent(
+  objectPath: string,
+  organizationId: string,
+  eventId: string
+): boolean {
+  if (!objectPath || objectPath.includes("..") || objectPath.endsWith("/")) {
+    return false;
+  }
+  const prefix = `organizations/${organizationId}/events/${eventId}/registrations/`;
+  if (!objectPath.startsWith(prefix)) {
+    return false;
+  }
+  const rest = objectPath.slice(prefix.length);
+  const parts = rest.split("/");
+  if (parts.length !== 2) return false;
+  const [uploadUuid, fileName] = parts;
+  return Boolean(
+    uploadUuid &&
+      UUID_PATTERN.test(uploadUuid) &&
+      fileName &&
+      fileName.length > 0 &&
+      fileName.length <= 200
+  );
+}
+
+export function validateParticipantUploadFile(
+  file: File | null | undefined,
+  allowedMimeTypes?: AllowedParticipantFileMime[] | null,
+  maxFileSizeMb?: number | null
+): LogoValidationResult {
+  if (!file) {
+    return { valid: false, error: "Please select a file to upload." };
+  }
+
+  const allowedSet = new Set<string>(
+    allowedMimeTypes && allowedMimeTypes.length > 0
+      ? allowedMimeTypes
+      : ALLOWED_PARTICIPANT_MIME_TYPES
+  );
+
+  const normalizedMime = file.type.toLowerCase().trim();
+  if (!allowedSet.has(normalizedMime)) {
+    return {
+      valid: false,
+      error: `Unsupported file type. Allowed formats: ${Array.from(allowedSet)
+        .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
+        .join(", ")}.`,
+    };
+  }
+
+  if (file.size <= 0) {
+    return { valid: false, error: "The selected file appears to be empty." };
+  }
+
+  const boundedMb = Math.min(5, Math.max(1, maxFileSizeMb ?? 5));
+  const maxBytes = boundedMb * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return {
+      valid: false,
+      error: `File exceeds the ${boundedMb} MB size limit.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+export type UploadParticipantFileResult =
+  | { ok: true; value: UploadedFileAnswer }
+  | { ok: false; error: string };
+
+/**
+ * Uploads a registration attachment anonymously/publicly ONLY to the private
+ * `niprix-participant-uploads` bucket inside the organization/event folder.
+ */
+export async function uploadParticipantRegistrationFile(
+  supabase: SupabaseClient,
+  params: {
+    organizationId: string;
+    eventId: string;
+    file: File;
+    uploadUuid?: string;
+    allowedMimeTypes?: AllowedParticipantFileMime[] | null;
+    maxFileSizeMb?: number | null;
+  }
+): Promise<UploadParticipantFileResult> {
+  const {
+    organizationId,
+    eventId,
+    file,
+    uploadUuid,
+    allowedMimeTypes,
+    maxFileSizeMb,
+  } = params;
+
+  if (!UUID_PATTERN.test(organizationId) || !UUID_PATTERN.test(eventId)) {
+    return { ok: false, error: "Invalid event upload context." };
+  }
+
+  if (uploadUuid !== undefined && !UUID_PATTERN.test(uploadUuid)) {
+    return { ok: false, error: "Invalid reserved upload slot identifier." };
+  }
+
+  const check = validateParticipantUploadFile(
+    file,
+    allowedMimeTypes,
+    maxFileSizeMb
+  );
+  if (!check.valid) {
+    return { ok: false, error: check.error ?? "Invalid file." };
+  }
+
+  const objectPath = buildParticipantUploadPath(
+    organizationId,
+    eventId,
+    file.name,
+    uploadUuid
+  );
+
+  const { error: uploadError } = await supabase.storage
+    .from(PARTICIPANT_UPLOADS_BUCKET)
+    .upload(objectPath, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    const msg = uploadError.message.toLowerCase();
+    if (msg.includes("bucket") || msg.includes("not found")) {
+      return {
+        ok: false,
+        error:
+          "Private participant uploads require bucket 'niprix-participant-uploads' and migration 20261211000800 in Supabase.",
+      };
+    }
+    return {
+      ok: false,
+      error:
+        "Unable to upload this file right now. Ensure registration is open and try again.",
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      path: objectPath,
+      fileName: file.name.slice(0, 200),
+      mimeType: file.type.toLowerCase().trim() as AllowedParticipantFileMime,
+      sizeBytes: file.size,
+    },
+  };
+}
+
+/**
+ * Generates a short-lived signed download URL for an organizer's own
+ * participant file inside private bucket `niprix-participant-uploads`.
+ */
+export async function createParticipantUploadSignedUrl(
+  supabase: SupabaseClient,
+  eventId: string,
+  objectPath: string,
+  expiresInSeconds = 60
+): Promise<{ ok: true; signedUrl: string } | { ok: false; error: string }> {
+  const scope = await verifyEventMediaCleanupScope(supabase, eventId);
+  if (!scope.ok) {
+    return { ok: false, error: scope.error };
+  }
+
+  if (
+    !isValidParticipantUploadPathForEvent(
+      objectPath,
+      scope.organizationId,
+      scope.eventId
+    )
+  ) {
+    return {
+      ok: false,
+      error: "File path does not belong to this organization's event.",
+    };
+  }
+
+  const { data, error } = await supabase.storage
+    .from(PARTICIPANT_UPLOADS_BUCKET)
+    .createSignedUrl(objectPath, expiresInSeconds, { download: true });
+
+  if (error || !data?.signedUrl) {
+    return {
+      ok: false,
+      error:
+        "Unable to generate a temporary download link for this attachment. Ensure bucket 'niprix-participant-uploads' and migration 20261211000800 are applied.",
+    };
+  }
+
+  return { ok: true, signedUrl: data.signedUrl };
 }
 
 export function getPublicMediaUrl(
@@ -326,9 +564,11 @@ export async function uploadEventMedia(
       ? "event banner"
       : kind === "logo"
         ? "event logo"
-        : kind === "page-banner"
-          ? "landing page banner"
-          : "section image";
+        : kind === "gallery"
+          ? "event gallery image"
+          : kind === "page-banner"
+            ? "landing page banner"
+            : "section image";
   const validation = validateMediaFile(file, label);
   if (!validation.valid) {
     return { error: validation.error };

@@ -14,6 +14,52 @@
 --     - Text `validation_rules.minLength` / `maxLength` bounds
 -- =============================================================================
 
+BEGIN;
+
+DO $$
+DECLARE
+  v_existing_desc text;
+BEGIN
+  IF to_regclass('public.registration_rate_limits') IS NULL
+    OR to_regclass('public.registration_email_deliveries') IS NULL
+    OR NOT EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'registrations'
+        AND column_name = 'idempotency_key'
+    )
+    OR NOT EXISTS (
+      SELECT 1
+      FROM pg_proc AS p
+      INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.proname = 'submit_public_registration'
+    )
+  THEN
+    RAISE EXCEPTION 'Migration 20261211000700 requires 20261210000600_atomic_registration_and_confirmation.sql to be applied first.';
+  END IF;
+
+  SELECT pg_catalog.obj_description(p.oid, 'pg_proc')
+  INTO v_existing_desc
+  FROM pg_proc AS p
+  INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'submit_public_registration'
+  LIMIT 1;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'events'
+      AND column_name IN ('gallery_paths', 'moderation_status')
+  ) OR COALESCE(v_existing_desc, '') ~ '\[migration:(20261211000800|20261211000900)\]' THEN
+    RAISE EXCEPTION 'Migration 20261211000700 cannot overwrite newer file-upload or moderation hardening from 20261211000800/000900.';
+  END IF;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION public.submit_public_registration(
   p_slug text,
   p_ticket_category_id uuid,
@@ -571,3 +617,8 @@ REVOKE ALL ON FUNCTION public.submit_public_registration(text, uuid, text, text,
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_public_registration(text, uuid, text, text, text, text, jsonb, text)
   TO anon, authenticated;
+
+COMMENT ON FUNCTION public.submit_public_registration(text, uuid, text, text, text, text, jsonb, text) IS
+  'Atomically creates a participant registration with strict database-level field-type validation. [migration:20261211000700]';
+
+COMMIT;

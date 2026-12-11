@@ -7,6 +7,7 @@ import {
   CheckSquare,
   ChevronDownSquare,
   CircleDot,
+  FileUp,
   Hash,
   Mail,
   Phone,
@@ -44,6 +45,7 @@ const FIELD_ICONS: Record<
   radio: CircleDot,
   checkbox: CheckSquare,
   date: CalendarDays,
+  file: FileUp,
 };
 
 export function FieldLibrary({

@@ -6,17 +6,31 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
+  FileUp,
+  Loader2,
+  Lock,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { getReadableForeground } from "@/lib/page-builder/validation";
+import { reserveParticipantUploadSlotAction } from "@/app/event/[slug]/actions";
+import { createClient } from "@/lib/supabase/client";
+import {
+  formatFileSize,
+  uploadParticipantRegistrationFile,
+  validateParticipantUploadFile,
+} from "@/lib/supabase/storage";
 import {
   isChoiceFieldType,
+  isUploadedFileAnswer,
   validateDynamicFormSubmission,
 } from "@/lib/registration-form/validation";
-import type {
-  DynamicAnswerValue,
-  RegistrationFieldConfig,
-  RegistrationFormDefinition,
+import {
+  ALLOWED_PARTICIPANT_FILE_MIMES,
+  type AllowedParticipantFileMime,
+  type DynamicAnswerValue,
+  type RegistrationFieldConfig,
+  type RegistrationFormDefinition,
 } from "@/types/registration-form";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +53,11 @@ interface DynamicRegistrationFormProps {
   submitDisabledReason?: string | null;
   externalFieldErrors?: Record<string, string>;
   onClearExternalFieldError?: (fieldKey: string) => void;
+  uploadContext?: {
+    organizationId: string;
+    eventId: string;
+    eventSlug?: string;
+  };
   beforeSubmitSlot?: React.ReactNode;
   className?: string;
 }
@@ -53,6 +72,8 @@ function buildInitialValues(
       const def = field.validationRules.defaultValue.trim();
       initial[field.fieldKey] =
         def && field.options.includes(def) ? [def] : [];
+    } else if (field.fieldType === "file") {
+      initial[field.fieldKey] = null;
     } else {
       initial[field.fieldKey] = field.validationRules.defaultValue ?? "";
     }
@@ -81,6 +102,7 @@ export function DynamicRegistrationForm({
   submitDisabledReason = null,
   externalFieldErrors,
   onClearExternalFieldError,
+  uploadContext,
   beforeSubmitSlot,
   className,
 }: DynamicRegistrationFormProps) {
@@ -102,9 +124,14 @@ export function DynamicRegistrationForm({
   );
   const [trackedSignature, setTrackedSignature] = useState(configSignature);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [uploadingFileFields, setUploadingFileFields] = useState<
+    Record<string, boolean>
+  >({});
   const [previewSuccessMessage, setPreviewSuccessMessage] = useState<
     string | null
   >(null);
+
+  const anyFileUploading = Object.values(uploadingFileFields).some(Boolean);
 
   if (configSignature !== trackedSignature) {
     setTrackedSignature(configSignature);
@@ -155,15 +182,123 @@ export function DynamicRegistrationForm({
     });
   };
 
+  const handleFileChange = async (
+    field: RegistrationFieldConfig,
+    candidate: File | null | undefined
+  ) => {
+    if (!candidate) return;
+    setPreviewSuccessMessage(null);
+    onClearExternalFieldError?.(field.fieldKey);
+
+    const allowed = field.validationRules.allowedFileTypes ?? null;
+    const maxMb = field.validationRules.maxFileSizeMb ?? 5;
+    const validation = validateParticipantUploadFile(candidate, allowed, maxMb);
+
+    if (!validation.valid) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [field.fieldKey]: validation.error ?? "Invalid file selection.",
+      }));
+      return;
+    }
+
+    setFieldErrors((prev) => {
+      if (!prev[field.fieldKey]) return prev;
+      const copy = { ...prev };
+      delete copy[field.fieldKey];
+      return copy;
+    });
+
+    if (mode === "preview" || !uploadContext?.organizationId) {
+      setValues((prev) => ({
+        ...prev,
+        [field.fieldKey]: {
+          path: `preview/${candidate.name}`,
+          fileName: candidate.name.slice(0, 200),
+          mimeType: candidate.type
+            .toLowerCase()
+            .trim() as AllowedParticipantFileMime,
+          sizeBytes: candidate.size,
+        },
+      }));
+      return;
+    }
+
+    setUploadingFileFields((prev) => ({ ...prev, [field.fieldKey]: true }));
+    try {
+      let reservedUploadUuid: string | undefined;
+      if (uploadContext.eventSlug) {
+        const slotRes = await reserveParticipantUploadSlotAction({
+          slug: uploadContext.eventSlug,
+          eventId: uploadContext.eventId,
+        });
+        if (!slotRes.ok) {
+          setFieldErrors((prev) => ({
+            ...prev,
+            [field.fieldKey]: slotRes.error,
+          }));
+          return;
+        }
+        reservedUploadUuid = slotRes.uploadUuid;
+      }
+
+      const supabase = createClient();
+      const uploadRes = await uploadParticipantRegistrationFile(supabase, {
+        organizationId: uploadContext.organizationId,
+        eventId: uploadContext.eventId,
+        file: candidate,
+        uploadUuid: reservedUploadUuid,
+        allowedMimeTypes: allowed,
+        maxFileSizeMb: maxMb,
+      });
+
+      if (!uploadRes.ok) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [field.fieldKey]: uploadRes.error,
+        }));
+        return;
+      }
+
+      setValues((prev) => ({
+        ...prev,
+        [field.fieldKey]: uploadRes.value,
+      }));
+    } catch {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [field.fieldKey]: "Unexpected error uploading file. Please retry.",
+      }));
+    } finally {
+      setUploadingFileFields((prev) => ({ ...prev, [field.fieldKey]: false }));
+    }
+  };
+
+  const handleClearFile = (fieldKey: string) => {
+    setPreviewSuccessMessage(null);
+    onClearExternalFieldError?.(fieldKey);
+    setFieldErrors((prev) => {
+      if (!prev[fieldKey]) return prev;
+      const copy = { ...prev };
+      delete copy[fieldKey];
+      return copy;
+    });
+    setValues((prev) => ({ ...prev, [fieldKey]: null }));
+  };
+
   const handleResetSample = () => {
     setValues(buildInitialValues(activeFields));
     setFieldErrors({});
+    setUploadingFileFields({});
     setPreviewSuccessMessage(null);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setPreviewSuccessMessage(null);
+    if (anyFileUploading) {
+      return;
+    }
 
     const validation = validateDynamicFormSubmission(activeFields, values);
     if (!validation.valid) {
@@ -395,6 +530,114 @@ export function DynamicRegistrationForm({
                       );
                     })}
                   </div>
+                ) : field.fieldType === "file" ? (
+                  (() => {
+                    const currentFileAnswer = isUploadedFileAnswer(
+                      values[field.fieldKey]
+                    )
+                      ? (values[field.fieldKey] as Exclude<
+                          DynamicAnswerValue,
+                          string | string[] | null
+                        >)
+                      : null;
+                    const isFileUploading = Boolean(
+                      uploadingFileFields[field.fieldKey]
+                    );
+                    const allowedMimes =
+                      field.validationRules.allowedFileTypes &&
+                      field.validationRules.allowedFileTypes.length > 0
+                        ? field.validationRules.allowedFileTypes
+                        : [...ALLOWED_PARTICIPANT_FILE_MIMES];
+                    const maxMb = field.validationRules.maxFileSizeMb ?? 5;
+                    const acceptAttr = allowedMimes.join(",");
+                    const formatLabels = allowedMimes
+                      .map((m) =>
+                        m === "application/pdf"
+                          ? "PDF"
+                          : m.split("/")[1]?.toUpperCase() ?? m
+                      )
+                      .join(", ");
+
+                    return (
+                      <div className="space-y-2">
+                        {currentFileAnswer ? (
+                          <div
+                            className={cn(
+                              "flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5",
+                              isDarkCanvas
+                                ? "border-white/25 bg-white/10"
+                                : "border-cobalt-600/35 bg-cobalt-50/50"
+                            )}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold">
+                                {currentFileAnswer.fileName}
+                              </p>
+                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-75">
+                                <span className="inline-flex items-center gap-1">
+                                  <Lock className="h-3 w-3" />
+                                  {mode === "preview"
+                                    ? "Sample attachment ready"
+                                    : "Uploaded privately"}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  {formatFileSize(currentFileAnswer.sizeBytes)}
+                                </span>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleClearFile(field.fieldKey)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-current/20 px-2.5 py-1 text-[11px] font-medium hover:bg-black/5 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Remove
+                            </button>
+                          </div>
+                        ) : (
+                          <label
+                            htmlFor={`dyn-field-${field.id}`}
+                            className={cn(
+                              "flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-4 text-center transition-colors cursor-pointer",
+                              isDarkCanvas
+                                ? "border-white/25 bg-white/5 hover:bg-white/10"
+                                : "border-[var(--border-default)] bg-ivory-soft/60 hover:border-cobalt-600/50 hover:bg-ivory-soft"
+                            )}
+                          >
+                            <input
+                              id={`dyn-field-${field.id}`}
+                              type="file"
+                              accept={acceptAttr}
+                              disabled={isFileUploading}
+                              onChange={(e) => {
+                                void handleFileChange(
+                                  field,
+                                  e.target.files?.[0]
+                                );
+                                e.target.value = "";
+                              }}
+                              className="sr-only"
+                            />
+                            {isFileUploading ? (
+                              <Loader2 className="h-5 w-5 animate-spin opacity-80" />
+                            ) : (
+                              <FileUp className="h-5 w-5 opacity-75" />
+                            )}
+                            <span className="mt-1.5 text-xs font-semibold">
+                              {isFileUploading
+                                ? "Uploading securely..."
+                                : "Click to upload document or image"}
+                            </span>
+                            <span className="mt-0.5 text-[11px] opacity-70">
+                              {formatLabels} · Max {maxMb} MB · Private encrypted
+                              storage
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    );
+                  })()
                 ) : (
                   <input
                     id={`dyn-field-${field.id}`}
@@ -475,8 +718,12 @@ export function DynamicRegistrationForm({
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
             <button
               type="submit"
-              disabled={isSubmitting || Boolean(submitDisabledReason)}
-              aria-disabled={isSubmitting || Boolean(submitDisabledReason)}
+              disabled={
+                isSubmitting || anyFileUploading || Boolean(submitDisabledReason)
+              }
+              aria-disabled={
+                isSubmitting || anyFileUploading || Boolean(submitDisabledReason)
+              }
               className="inline-flex h-10 flex-1 items-center justify-center rounded-lg px-4 text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer sm:flex-none sm:min-w-[190px]"
               style={{
                 backgroundColor: themeColors ? accentColor : primaryColor,

@@ -38,6 +38,7 @@ export interface PublicRegistrationSubmissionPayload {
 }
 
 interface PublicRegistrationSectionProps {
+  organizationId: string;
   eventId: string;
   eventSlug: string;
   eventName: string;
@@ -74,6 +75,7 @@ function generateClientIdempotencyKey(): string {
 }
 
 export function PublicRegistrationSection({
+  organizationId,
   eventId,
   eventSlug,
   capacitySnapshot,
@@ -442,6 +444,11 @@ export function PublicRegistrationSection({
           isSubmitting={isSubmitting}
           externalFieldErrors={serverFieldErrors}
           onClearExternalFieldError={handleClearExternalFieldError}
+          uploadContext={
+            organizationId
+              ? { organizationId, eventId, eventSlug }
+              : undefined
+          }
           themeColors={theme}
           headingFontCss={headingFontCss}
           beforeSubmitSlot={

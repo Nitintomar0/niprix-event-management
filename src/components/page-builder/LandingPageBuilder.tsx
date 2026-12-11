@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { arrayMove } from "@dnd-kit/sortable";
 import {
   AlertCircle,
   AlertTriangle,
@@ -18,14 +19,17 @@ import {
   saveLandingPageAction,
 } from "@/app/dashboard/events/[eventId]/page-builder/actions";
 import { createDefaultSection } from "@/lib/page-builder/defaults";
-import { extractMediaPathsFromPageData } from "@/lib/page-builder/validation";
 import {
-  PAGE_BUILDER_TEMPLATE_KEY,
+  extractMediaPathsFromPageData,
+  normalizeBuilderTemplateKey,
+} from "@/lib/page-builder/validation";
+import {
   type BuilderEventContext,
   type BuilderPageState,
   type BuilderSection,
   type BuilderSectionType,
   type BuilderSelectionTarget,
+  type BuilderTemplateKey,
 } from "@/types/page-builder";
 import {
   LandingPageToolbar,
@@ -158,6 +162,14 @@ export function LandingPageBuilder({
     }));
   };
 
+  const handleSelectTemplate = (templateKey: BuilderTemplateKey) => {
+    clearFeedbackOnEdit();
+    setPage((prev) => ({
+      ...prev,
+      templateKey,
+    }));
+  };
+
   const handleUpdateSection = (updated: BuilderSection) => {
     clearFeedbackOnEdit();
     setPage((prev) => ({
@@ -239,6 +251,22 @@ export function LandingPageBuilder({
     });
   };
 
+  const handleReorderSections = (activeId: string, overId: string) => {
+    clearFeedbackOnEdit();
+    setPage((prev) => {
+      const oldIndex = prev.sections.findIndex((sec) => sec.id === activeId);
+      const newIndex = prev.sections.findIndex((sec) => sec.id === overId);
+      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
+        return prev;
+      }
+      const moved = arrayMove(prev.sections, oldIndex, newIndex);
+      return {
+        ...prev,
+        sections: moved.map((sec, idx) => ({ ...sec, sortOrder: idx })),
+      };
+    });
+  };
+
   const handleToggleVisibility = (sectionId: string) => {
     clearFeedbackOnEdit();
     setPage((prev) => ({
@@ -268,7 +296,7 @@ export function LandingPageBuilder({
       const res = await saveLandingPageAction({
         eventId: event.id,
         pageId: page.pageId,
-        templateKey: PAGE_BUILDER_TEMPLATE_KEY,
+        templateKey: normalizeBuilderTemplateKey(page.templateKey),
         heading: page.heading,
         description: page.description,
         highlights: page.highlights,
@@ -515,6 +543,7 @@ export function LandingPageBuilder({
               onAddSection={handleAddSection}
               onRemoveSection={handleRemoveSection}
               onMoveSection={handleMoveSection}
+              onReorderSections={handleReorderSections}
               onToggleVisibility={handleToggleVisibility}
             />
           </aside>
@@ -534,6 +563,7 @@ export function LandingPageBuilder({
               selection={selection}
               mediaUrlMap={mediaUrlMap}
               onUpdatePage={handleUpdatePage}
+              onSelectTemplate={handleSelectTemplate}
               onUpdateTheme={handleUpdateTheme}
               onUpdateSection={handleUpdateSection}
               onMediaUploaded={handleMediaUploaded}
