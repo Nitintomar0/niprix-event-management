@@ -145,15 +145,17 @@ async function AuthenticatedDashboardGuard({
 
 function DashboardAuthFallback() {
   return (
-    <div className="flex min-h-dvh bg-canvas">
-      <div className="hidden w-[248px] shrink-0 border-r border-[var(--border-subtle)] bg-surface p-5 lg:block">
-        <div className="h-8 w-36 animate-pulse rounded-md bg-surface-muted" />
-        <div className="mt-6 h-14 w-full animate-pulse rounded-xl bg-surface-muted" />
-        <div className="mt-6 space-y-2.5">
-          <div className="h-9 w-full animate-pulse rounded-lg bg-surface-muted" />
-          <div className="h-9 w-full animate-pulse rounded-lg bg-surface-muted" />
-          <div className="h-9 w-full animate-pulse rounded-lg bg-surface-muted" />
-          <div className="h-9 w-full animate-pulse rounded-lg bg-surface-muted" />
+    <div className="flex min-h-dvh bg-[var(--workspace-bg)]">
+      <div className="hidden w-[328px] shrink-0 p-3 lg:block">
+        <div className="h-[calc(100dvh-24px)] rounded-[24px] border border-[rgba(255,246,229,0.14)] bg-[#141311] p-5">
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-white/10" />
+          <div className="mt-5 h-14 w-full animate-pulse rounded-xl bg-white/10" />
+          <div className="mt-7 space-y-2.5">
+            <div className="h-11 w-full animate-pulse rounded-xl bg-white/10" />
+            <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
+            <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
+            <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
+          </div>
         </div>
       </div>
       <div className="flex flex-1 flex-col">

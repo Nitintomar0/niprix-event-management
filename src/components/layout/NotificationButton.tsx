@@ -69,15 +69,16 @@ export function NotificationButton() {
         aria-expanded={open}
         aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
         className={cn(
-          "relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface text-[var(--text-secondary)] transition-colors hover:border-[var(--border-default)] hover:bg-surface-muted hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-          open && "border-[var(--border-default)] bg-surface-muted text-navy-900"
+          "relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] text-[var(--overview-text-secondary)] shadow-[0_1px_2px_rgba(36,32,25,0.04)] transition-colors hover:border-[#C9A66B]/55 hover:bg-[var(--overview-card-secondary)] hover:text-[var(--overview-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+          open &&
+            "border-[#C9A66B]/60 bg-[var(--overview-card-secondary)] text-[var(--overview-text-primary)]"
         )}
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent-500 ring-2 ring-surface"
+            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#D5A64E] ring-2 ring-[#FFFEFB]"
           />
         )}
       </button>

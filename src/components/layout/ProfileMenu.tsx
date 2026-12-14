@@ -90,12 +90,13 @@ export function ProfileMenu() {
         aria-expanded={open}
         aria-label="Open organizer profile menu"
         className={cn(
-          "inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-surface pl-1.5 pr-2.5 transition-colors hover:border-[var(--border-default)] hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-          open && "border-[var(--border-default)] bg-surface-muted"
+          "inline-flex h-9 items-center gap-2 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] pl-1.5 pr-3 shadow-[0_1px_2px_rgba(36,32,25,0.04)] transition-colors hover:border-[#C9A66B]/55 hover:bg-[var(--overview-card-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+          open &&
+            "border-[#C9A66B]/60 bg-[var(--overview-card-secondary)]"
         )}
       >
         {logoUrl ? (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-white p-0.5">
+          <span className="flex h-6.5 w-6.5 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--overview-divider)] bg-white p-0.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoUrl}
@@ -113,11 +114,11 @@ export function ProfileMenu() {
           />
         )}
         <span className="hidden max-w-[140px] text-left sm:block">
-          <span className="block truncate text-xs font-medium leading-tight text-navy-900">
+          <span className="block truncate text-xs font-medium leading-tight text-[var(--overview-text-primary)]">
             {organizationName}
           </span>
         </span>
-        <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+        <ChevronDown className="h-3.5 w-3.5 text-[var(--overview-text-secondary)]" />
       </button>
 
       <AnimatePresence>

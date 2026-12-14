@@ -3,24 +3,21 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useGSAP } from "@gsap/react";
+import { useReducedMotion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowRight,
-  Calendar,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Copy,
   ExternalLink,
   Globe,
-  LayoutGrid,
-  LayoutTemplate,
   MapPin,
   Pencil,
-  Rocket,
-  Table2,
-  Ticket,
-  Users,
+  X,
 } from "lucide-react";
 import {
   buildEventsDirectoryHref,
@@ -32,13 +29,17 @@ import type {
   OrganizationEventStats,
 } from "@/lib/events/queries";
 import type { DashboardEventCardModel } from "@/types/dashboard";
-import { SearchInput } from "@/components/common/SearchInput";
-import { FilterSelect, type FilterOption } from "@/components/common/FilterSelect";
-import { EmptyState } from "@/components/common/EmptyState";
 import { EventCard } from "@/components/dashboard/EventCard";
 import { EventStatusBadge } from "@/components/dashboard/EventStatusBadge";
 import { DataTable, type DataTableColumn } from "@/components/dashboard/DataTable";
-import { Button } from "@/components/ui/button";
+import { EventSummaryMetrics } from "@/components/events/directory/EventSummaryMetrics";
+import { EventsSearchToolbar } from "@/components/events/directory/EventsSearchToolbar";
+import {
+  EventCardActions,
+  type EventActionFeedback,
+} from "@/components/events/directory/EventCardActions";
+import { EventsEmptyState } from "@/components/events/directory/EventsEmptyState";
+import { gsap } from "@/lib/gsap";
 import { cn } from "@/lib/utils";
 
 interface EventsDirectoryClientProps {
@@ -53,22 +54,6 @@ interface EventsDirectoryClientProps {
   initialStatus: DirectoryStatusFilter;
   initialTimeframe: DirectoryTimeframeFilter;
 }
-
-const STATUS_FILTER_OPTIONS: FilterOption[] = [
-  { label: "All Statuses", value: "all" },
-  { label: "Draft", value: "draft" },
-  { label: "Published", value: "published" },
-  { label: "Cancelled", value: "cancelled" },
-];
-
-const TIMEFRAME_TABS: Array<{
-  label: string;
-  value: DirectoryTimeframeFilter;
-}> = [
-  { label: "All Events", value: "all" },
-  { label: "Upcoming", value: "upcoming" },
-  { label: "Past", value: "past" },
-];
 
 function toCardModel(item: DirectoryEventItem): DashboardEventCardModel {
   return {
@@ -133,12 +118,71 @@ export function EventsDirectoryClient({
   initialTimeframe,
 }: EventsDirectoryClientProps) {
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const [isPending, startTransition] = useTransition();
 
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [trackedInitialSearch, setTrackedInitialSearch] =
     useState(initialSearch);
   const [copiedEventId, setCopiedEventId] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] =
+    useState<EventActionFeedback | null>(null);
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gridContainerRef = useRef<HTMLDivElement>(null);
+
+  if (initialSearch !== trackedInitialSearch) {
+    setTrackedInitialSearch(initialSearch);
+    setSearchInput(initialSearch);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  useGSAP(
+    () => {
+      if (
+        shouldReduceMotion ||
+        viewMode !== "grid" ||
+        !gridContainerRef.current
+      ) {
+        return;
+      }
+
+      const cards = gridContainerRef.current.querySelectorAll<HTMLElement>(
+        "[data-event-directory-card]"
+      );
+      if (cards.length === 0) return;
+
+      // Animate first 12 cards on entrance so long directories remain responsive
+      const targets = Array.from(cards).slice(0, 12);
+      gsap.from(targets, {
+        y: 14,
+        opacity: 0,
+        duration: 0.42,
+        stagger: 0.045,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      });
+    },
+    {
+      scope: gridContainerRef,
+      dependencies: [
+        shouldReduceMotion,
+        viewMode,
+        currentPage,
+        initialStatus,
+        initialTimeframe,
+        initialSearch,
+      ],
+    }
+  );
 
   const handleCopyPublicUrl = async (eventId: string, slug: string) => {
     try {
@@ -153,21 +197,6 @@ export function EventsDirectoryClient({
       // ignore clipboard errors gracefully
     }
   };
-  if (initialSearch !== trackedInitialSearch) {
-    setTrackedInitialSearch(initialSearch);
-    setSearchInput(initialSearch);
-  }
-
-  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, []);
 
   const clearPendingDebounce = () => {
     if (debounceTimerRef.current) {
@@ -214,11 +243,11 @@ export function EventsDirectoryClient({
     navigateWithParams({ search: searchInput, page: 1 });
   };
 
-  const handleStatusChange = (nextStatus: string) => {
+  const handleStatusChange = (nextStatus: DirectoryStatusFilter) => {
     clearPendingDebounce();
     navigateWithParams({
       search: searchInput,
-      status: nextStatus as DirectoryStatusFilter,
+      status: nextStatus,
       page: 1,
     });
   };
@@ -285,22 +314,25 @@ export function EventsDirectoryClient({
             <img
               src={row.logoUrl ?? row.bannerUrl ?? ""}
               alt={`${row.name} thumbnail`}
-              className="h-9 w-9 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
+              className="h-10 w-10 shrink-0 rounded-xl border border-[var(--overview-divider)] object-cover"
             />
           ) : (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-surface-muted text-xs font-semibold text-navy-900">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFC28C]/50 bg-[#191814] font-serif text-sm font-medium text-[#F8D990]">
               {row.name.slice(0, 2).toUpperCase()}
             </span>
           )}
           <div className="min-w-0">
             <Link
               href={`/dashboard/events/${row.id}/edit`}
-              className="block truncate font-medium text-ink-900 transition-colors hover:text-cobalt-700"
+              className="block truncate font-serif text-base text-[#15181F] transition-colors hover:text-[#9A6B2C]"
             >
               {row.name}
             </Link>
-            <p className="truncate text-xs text-[var(--text-muted)]">
-              {row.category} · <span className="font-mono">/event/{row.slug}</span>
+            <p className="truncate text-xs text-[var(--overview-text-secondary)]">
+              {row.category} ·{" "}
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                /event/{row.slug}
+              </span>
             </p>
           </div>
         </div>
@@ -311,8 +343,10 @@ export function EventsDirectoryClient({
       header: "Date & Time",
       render: (row) => (
         <div className="whitespace-nowrap">
-          <p className="text-sm font-medium text-ink-900">{row.dateLabel}</p>
-          <p className="text-xs text-[var(--text-muted)] tabular-nums">
+          <p className="text-xs font-semibold text-[#15181F]">
+            {row.dateLabel}
+          </p>
+          <p className="text-[11px] text-[var(--overview-text-secondary)] tabular-nums">
             {row.timeLabel}
           </p>
         </div>
@@ -320,13 +354,13 @@ export function EventsDirectoryClient({
     },
     {
       key: "location",
-      header: "Mode / Venue",
+      header: "Format / Venue",
       render: (row) => (
-        <span className="inline-flex max-w-[200px] items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]">
+        <span className="inline-flex max-w-[220px] items-center gap-1.5 truncate text-xs text-[var(--overview-text-secondary)]">
           {row.eventMode === "online" ? (
-            <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <Globe className="h-3.5 w-3.5 shrink-0 text-[#9A7230]" />
           ) : (
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#9A7230]" />
           )}
           <span className="truncate">{row.venueLabel}</span>
         </span>
@@ -349,8 +383,11 @@ export function EventsDirectoryClient({
       header: "Capacity",
       align: "right",
       render: (row) => (
-        <span className="font-medium text-ink-900 tabular-nums">
-          {row.registrations.toLocaleString()} / {row.capacity.toLocaleString()}
+        <span className="text-xs font-semibold text-[#15181F] tabular-nums">
+          {row.registrations.toLocaleString()} /{" "}
+          <span className="font-normal text-[var(--overview-text-secondary)]">
+            {row.capacity.toLocaleString()}
+          </span>
         </span>
       ),
     },
@@ -359,269 +396,193 @@ export function EventsDirectoryClient({
       header: "Actions",
       align: "right",
       render: (row) => (
-        <div className="flex items-center justify-end gap-1">
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/page-builder`}>
-              <LayoutTemplate className="h-3.5 w-3.5" />
-              Page
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/form-builder`}>
-              <ClipboardList className="h-3.5 w-3.5" />
-              Form
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/tickets`}>
-              <Ticket className="h-3.5 w-3.5" />
-              Tickets
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/publish`}>
-              <Rocket className="h-3.5 w-3.5" />
-              Publish
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/participants`}>
-              <Users className="h-3.5 w-3.5" />
-              Participants
-            </Link>
-          </Button>
+        <div className="flex items-center justify-end gap-1.5">
           {row.status === "published" && (
             <>
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                title="Copy public URL"
                 onClick={() => void handleCopyPublicUrl(row.id, row.slug)}
+                title="Copy public URL"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] text-[var(--overview-text-secondary)] transition-colors hover:border-[#C9A66B]/60 hover:text-[#15181F] cursor-pointer"
               >
                 {copiedEventId === row.id ? (
-                  <Check className="h-3.5 w-3.5 text-[var(--status-success-text)]" />
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-              </Button>
-              <Button variant="ghost" size="sm" title="Open public event page" asChild>
-                <a
-                  href={`/event/${row.slug}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </Button>
+              </button>
+              <a
+                href={`/event/${row.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open public page"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] text-[var(--overview-text-secondary)] transition-colors hover:border-[#C9A66B]/60 hover:text-[#15181F]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </>
           )}
-          <Button variant="ghost" size="sm" asChild>
-            <Link href={`/dashboard/events/${row.id}/edit`}>
-              <Pencil className="h-3.5 w-3.5" />
-              Edit
-            </Link>
-          </Button>
+          <Link
+            href={`/dashboard/events/${row.id}/edit`}
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-secondary)] px-3 text-xs font-semibold text-[#15181F] transition-colors hover:border-[#C9A66B]/65 hover:bg-[#F7EAD0]/70"
+          >
+            <Pencil className="h-3 w-3 text-[#9A7230]" />
+            <span>Manage</span>
+          </Link>
+          <EventCardActions
+            event={row}
+            copied={copiedEventId === row.id}
+            onCopyUrl={handleCopyPublicUrl}
+            onFeedback={setActionFeedback}
+            tone="ivory"
+          />
         </div>
       ),
     },
   ];
 
   if (stats.total === 0) {
-    return (
-      <EmptyState
-        icon={Calendar}
-        title={`No events created for ${organizationName}`}
-        description="Start by creating your first draft event. You can configure event details, schedule, venue or online format, capacity, and optional branding media."
-        actionLabel="Create Your First Event"
-        actionHref="/dashboard/events/new"
-      />
-    );
+    return <EventsEmptyState mode="no-events" organizationName={organizationName} />;
   }
 
   return (
     <div className="space-y-5">
-      {/* Organization-Wide Status Overview Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-surface px-4 py-3 text-xs text-[var(--text-secondary)]">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          <span>
-            <strong className="font-semibold text-ink-900 tabular-nums">
-              {stats.total.toLocaleString()}
-            </strong>{" "}
-            total
-          </span>
-          <span>
-            <strong className="font-semibold text-ink-900 tabular-nums">
-              {stats.draft.toLocaleString()}
-            </strong>{" "}
-            draft
-          </span>
-          <span>
-            <strong className="font-semibold text-ink-900 tabular-nums">
-              {stats.published.toLocaleString()}
-            </strong>{" "}
-            published
-          </span>
-          <span>
-            <strong className="font-semibold text-ink-900 tabular-nums">
-              {stats.cancelled.toLocaleString()}
-            </strong>{" "}
-            cancelled
-          </span>
-        </div>
-        <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-          {filteredTotalCount === 0
-            ? `0 matching of ${stats.total.toLocaleString()} organization events`
-            : `Showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${filteredTotalCount.toLocaleString()} matching ${
-                filteredTotalCount === 1 ? "event" : "events"
-              } · Page ${currentPage} of ${totalPages}`}
-        </span>
-      </div>
+      {/* Organization-Wide Summary Metrics */}
+      <EventSummaryMetrics
+        stats={stats}
+        activeStatus={initialStatus}
+        onSelectStatus={handleStatusChange}
+      />
 
-      {/* Controls Bar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
-          <form onSubmit={handleSearchSubmit} className="w-full sm:max-w-sm">
-            <SearchInput
-              value={searchInput}
-              onChange={handleSearchChange}
-              placeholder="Search by title, category, slug, or venue..."
-              ariaLabel="Search organization events"
-            />
-          </form>
-
-          <FilterSelect
-            label="Status"
-            value={initialStatus}
-            onChange={handleStatusChange}
-            options={STATUS_FILTER_OPTIONS}
-            className="w-full sm:w-44"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
-          {/* Timeframe Tabs */}
-          <div
-            role="tablist"
-            aria-label="Filter events by timeframe"
-            className="inline-flex rounded-lg border border-[var(--border-default)] bg-surface p-0.5 shadow-[var(--shadow-xs)]"
-          >
-            {TIMEFRAME_TABS.map((tab) => {
-              const active = initialTimeframe === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => handleTimeframeChange(tab.value)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                    active
-                      ? "bg-navy-900 text-white"
-                      : "text-[var(--text-secondary)] hover:text-ink-900"
-                  )}
+      {/* Action Mutation Feedback Alert */}
+      {actionFeedback && (
+        <div
+          role={actionFeedback.type === "error" ? "alert" : "status"}
+          className={cn(
+            "flex items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-[0_4px_14px_rgba(36,32,25,0.06)]",
+            actionFeedback.type === "success"
+              ? "border-emerald-200 bg-emerald-50/90 text-emerald-950"
+              : "border-rose-200 bg-rose-50/90 text-rose-950"
+          )}
+        >
+          <div className="flex items-start gap-2.5">
+            {actionFeedback.type === "success" ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+            )}
+            <div className="text-xs leading-relaxed">
+              <p className="font-semibold">{actionFeedback.title}</p>
+              <p className="mt-0.5 opacity-90">{actionFeedback.detail}</p>
+              {actionFeedback.showPublishChecklist && actionFeedback.eventId && (
+                <Link
+                  href={`/dashboard/events/${actionFeedback.eventId}/publish`}
+                  className="mt-1.5 inline-flex items-center gap-1 font-semibold underline"
                 >
-                  {tab.label}
-                </button>
-              );
-            })}
+                  Open Publish Checklist
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
           </div>
 
-          {/* Grid / Table View Toggle */}
-          <div
-            role="group"
-            aria-label="Display layout"
-            className="inline-flex rounded-lg border border-[var(--border-default)] bg-surface p-0.5 shadow-[var(--shadow-xs)]"
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            aria-label="Dismiss notification"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-black/5 cursor-pointer"
           >
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              aria-label="Grid view"
-              aria-pressed={viewMode === "grid"}
-              className={cn(
-                "inline-flex h-7 w-8 items-center justify-center rounded-md transition-colors cursor-pointer",
-                viewMode === "grid"
-                  ? "bg-navy-900 text-white"
-                  : "text-[var(--text-muted)] hover:text-ink-900"
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              aria-label="Table view"
-              aria-pressed={viewMode === "table"}
-              className={cn(
-                "inline-flex h-7 w-8 items-center justify-center rounded-md transition-colors cursor-pointer",
-                viewMode === "table"
-                  ? "bg-navy-900 text-white"
-                  : "text-[var(--text-muted)] hover:text-ink-900"
-              )}
-            >
-              <Table2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Results */}
+      {/* Search, Filters & View Controls */}
+      <EventsSearchToolbar
+        searchInput={searchInput}
+        initialSearch={initialSearch}
+        initialStatus={initialStatus}
+        initialTimeframe={initialTimeframe}
+        viewMode={viewMode}
+        isPending={isPending}
+        hasActiveFilters={hasActiveFilters}
+        filteredTotalCount={filteredTotalCount}
+        totalOrgEvents={stats.total}
+        rangeStart={rangeStart}
+        rangeEnd={rangeEnd}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onSearchChange={handleSearchChange}
+        onSearchSubmit={handleSearchSubmit}
+        onStatusChange={handleStatusChange}
+        onTimeframeChange={handleTimeframeChange}
+        onViewModeChange={setViewMode}
+        onResetFilters={resetFilters}
+      />
+
+      {/* Directory Listing */}
       <div
         aria-busy={isPending}
-        className={cn("space-y-5 transition-opacity", isPending && "opacity-65")}
+        className={cn(
+          "space-y-5 transition-opacity duration-150",
+          isPending && "opacity-65"
+        )}
       >
         {filteredTotalCount === 0 || events.length === 0 ? (
-          <EmptyState
-            icon={Calendar}
-            title="No matching events"
-            description={`No events in ${organizationName} match your current search or filter criteria.`}
-            actionLabel={hasActiveFilters ? "Clear Filters" : undefined}
-            onAction={hasActiveFilters ? resetFilters : undefined}
+          <EventsEmptyState
+            mode="no-matches"
+            organizationName={organizationName}
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={resetFilters}
           />
         ) : viewMode === "grid" ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div
+            ref={gridContainerRef}
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          >
             {events.map((event) => (
-              <EventCard
-                key={event.id}
-                event={toCardModel(event)}
-                bannerUrl={event.bannerUrl}
-                footer={
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] text-[var(--text-muted)]">
-                        /event/{event.slug}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                            event.registrationOpen
-                              ? "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-text)]"
-                              : "border-[var(--border-subtle)] bg-surface-muted text-[var(--text-muted)]"
-                          )}
-                        >
-                          {event.registrationOpen ? "Reg Open" : "Reg Closed"}
+              <div key={event.id} data-event-directory-card>
+                <EventCard
+                  variant="editorial"
+                  event={toCardModel(event)}
+                  bannerUrl={event.bannerUrl}
+                  titleHref={`/dashboard/events/${event.id}/edit`}
+                  registrationOpen={event.registrationOpen}
+                  headerAction={
+                    <EventCardActions
+                      event={event}
+                      copied={copiedEventId === event.id}
+                      onCopyUrl={handleCopyPublicUrl}
+                      onFeedback={setActionFeedback}
+                      tone="dark-cover"
+                    />
+                  }
+                  footer={
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate font-mono text-[var(--text-muted)]">
+                          /event/{event.slug}
                         </span>
+
                         {event.status === "published" && (
-                          <>
+                          <div className="flex items-center gap-2.5">
                             <button
                               type="button"
                               onClick={() =>
                                 void handleCopyPublicUrl(event.id, event.slug)
                               }
                               title="Copy public URL"
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-cobalt-700 hover:text-cobalt-800 cursor-pointer"
+                              className="inline-flex items-center gap-1 font-medium text-[#9A6B2C] transition-colors hover:text-[#15181F] cursor-pointer"
                             >
                               {copiedEventId === event.id ? (
                                 <>
-                                  <Check className="h-3 w-3 text-[var(--status-success-text)]" />
-                                  Copied
+                                  <Check className="h-3 w-3 text-emerald-700" />
+                                  <span>Copied</span>
                                 </>
                               ) : (
                                 <>
                                   <Copy className="h-3 w-3" />
-                                  Copy
+                                  <span>Copy link</span>
                                 </>
                               )}
                             </button>
@@ -630,65 +591,43 @@ export function EventsDirectoryClient({
                               target="_blank"
                               rel="noopener noreferrer"
                               title="Open public page"
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-cobalt-700 hover:underline"
+                              className="inline-flex items-center gap-1 font-medium text-[#9A6B2C] transition-colors hover:text-[#15181F]"
                             >
-                              View
+                              <span>View</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
-                          </>
+                          </div>
                         )}
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link
+                            href={`/dashboard/events/${event.id}/participants`}
+                            className="inline-flex h-7 items-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-secondary)] px-2.5 text-[11px] font-medium text-[var(--overview-text-secondary)] transition-colors hover:border-[#C9A66B]/60 hover:text-[#15181F]"
+                          >
+                            Participants
+                          </Link>
+                          <Link
+                            href={`/dashboard/events/${event.id}/publish`}
+                            className="inline-flex h-7 items-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-secondary)] px-2.5 text-[11px] font-medium text-[var(--overview-text-secondary)] transition-colors hover:border-[#C9A66B]/60 hover:text-[#15181F]"
+                          >
+                            Publish
+                          </Link>
+                        </div>
+
                         <Link
-                          href={`/dashboard/events/${event.id}/page-builder`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-ink-900 transition-colors hover:text-cobalt-700"
+                          href={`/dashboard/events/${event.id}/edit`}
+                          className="group/manage inline-flex items-center gap-1 text-xs font-semibold text-[#15181F] transition-colors hover:text-[#9A6B2C]"
                         >
-                          <LayoutTemplate className="h-3.5 w-3.5 text-cobalt-600" />
-                          Page
-                        </Link>
-                        <Link
-                          href={`/dashboard/events/${event.id}/form-builder`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-ink-900 transition-colors hover:text-cobalt-700"
-                        >
-                          <ClipboardList className="h-3.5 w-3.5 text-cobalt-600" />
-                          Form
-                        </Link>
-                        <Link
-                          href={`/dashboard/events/${event.id}/tickets`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-ink-900 transition-colors hover:text-cobalt-700"
-                        >
-                          <Ticket className="h-3.5 w-3.5 text-cobalt-600" />
-                          Tickets
-                        </Link>
-                        <Link
-                          href={`/dashboard/events/${event.id}/publish`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-ink-900 transition-colors hover:text-cobalt-700"
-                        >
-                          <Rocket className="h-3.5 w-3.5 text-cobalt-600" />
-                          Publish
-                        </Link>
-                        <Link
-                          href={`/dashboard/events/${event.id}/participants`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-ink-900 transition-colors hover:text-cobalt-700"
-                        >
-                          <Users className="h-3.5 w-3.5 text-cobalt-600" />
-                          Participants
+                          <span>Manage Event</span>
+                          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover/manage:translate-x-0.5" />
                         </Link>
                       </div>
-                      <Link
-                        href={`/dashboard/events/${event.id}/edit`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-cobalt-700 transition-colors hover:text-navy-900"
-                      >
-                        Edit
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
                     </div>
-                  </div>
-                }
-              />
+                  }
+                />
+              </div>
             ))}
           </div>
         ) : (
@@ -697,6 +636,7 @@ export function EventsDirectoryClient({
             data={events}
             rowKey={(row) => row.id}
             caption={`${organizationName} event directory`}
+            className="rounded-2xl border-[var(--overview-divider)] bg-[var(--overview-card-bg)]"
           />
         )}
 
@@ -704,19 +644,19 @@ export function EventsDirectoryClient({
         {filteredTotalCount > 0 && (
           <nav
             aria-label="Events directory pagination"
-            className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 rounded-2xl border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <p className="text-xs text-[var(--text-secondary)] tabular-nums">
+            <p className="text-xs text-[var(--overview-text-secondary)] tabular-nums">
               Page{" "}
-              <strong className="font-semibold text-ink-900">
+              <strong className="font-semibold text-[#15181F]">
                 {currentPage}
               </strong>{" "}
               of{" "}
-              <strong className="font-semibold text-ink-900">
+              <strong className="font-semibold text-[#15181F]">
                 {totalPages}
               </strong>{" "}
               ·{" "}
-              <strong className="font-semibold text-ink-900">
+              <strong className="font-semibold text-[#15181F]">
                 {filteredTotalCount.toLocaleString()}
               </strong>{" "}
               matching {filteredTotalCount === 1 ? "event" : "events"}
@@ -724,17 +664,18 @@ export function EventsDirectoryClient({
 
             <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
               {prevPageHref ? (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={prevPageHref}>
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                    Previous
-                  </Link>
-                </Button>
-              ) : (
-                <Button variant="outline" size="sm" disabled>
+                <Link
+                  href={prevPageHref}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] px-3 text-xs font-medium text-[#15181F] transition-colors hover:border-[#C9A66B]/60 hover:bg-[var(--overview-card-secondary)]"
+                >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                  Previous
-                </Button>
+                  <span>Previous</span>
+                </Link>
+              ) : (
+                <span className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-secondary)]/50 px-3 text-xs font-medium text-[var(--text-muted)] opacity-60">
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Previous</span>
+                </span>
               )}
 
               <div className="hidden items-center gap-1 sm:flex">
@@ -744,7 +685,7 @@ export function EventsDirectoryClient({
                       <span
                         key={token}
                         aria-current="page"
-                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-md bg-navy-900 px-2.5 text-xs font-semibold text-white tabular-nums"
+                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-[#191814] px-2.5 text-xs font-semibold text-[#F8D990] tabular-nums shadow-[0_2px_6px_rgba(17,17,15,0.25)]"
                       >
                         {token}
                       </span>
@@ -757,7 +698,7 @@ export function EventsDirectoryClient({
                           timeframe: initialTimeframe,
                           page: token,
                         })}
-                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-surface px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-default)] hover:text-ink-900 tabular-nums"
+                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] px-2.5 text-xs font-medium text-[var(--overview-text-secondary)] transition-colors hover:border-[#C9A66B]/60 hover:text-[#15181F] tabular-nums"
                       >
                         {token}
                       </Link>
@@ -775,17 +716,18 @@ export function EventsDirectoryClient({
               </div>
 
               {nextPageHref ? (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={nextPageHref}>
-                    Next
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
-              ) : (
-                <Button variant="outline" size="sm" disabled>
-                  Next
+                <Link
+                  href={nextPageHref}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] px-3 text-xs font-medium text-[#15181F] transition-colors hover:border-[#C9A66B]/60 hover:bg-[var(--overview-card-secondary)]"
+                >
+                  <span>Next</span>
                   <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
+                </Link>
+              ) : (
+                <span className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-secondary)]/50 px-3 text-xs font-medium text-[var(--text-muted)] opacity-60">
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
               )}
             </div>
           </nav>

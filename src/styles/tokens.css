@@ -159,4 +159,64 @@
   --gradient-ivory-wash: linear-gradient(180deg, #faf8f4 0%, #f5f2eb 100%);
   --gradient-blue-wash: linear-gradient(180deg, rgba(238, 241, 250, 0.65) 0%, rgba(245, 242, 235, 0) 100%);
   --gradient-accent-bar: linear-gradient(90deg, #465bc5 0%, #5c70d6 70%, #c77b59 100%);
+
+  /* ========================================================================
+     Homepage Editorial Luxury Identity (Obsidian · Champagne Gold · Cream)
+     ======================================================================== */
+  --home-dark-primary: #080807;
+  --home-dark-secondary: #11110f;
+  --home-dark-card: #171714;
+  --home-dark-elevated: #1d1c18;
+  --home-gold: #c99a45;
+  --home-gold-warm: #d9ad5b;
+  --home-gold-highlight: #f1cb7a;
+  --home-warm-white: #f7f4ed;
+  --home-muted-white: #c9c4b9;
+  --home-muted-grey: #918b80;
+  --home-border-dark: rgba(216, 177, 105, 0.22);
+
+  --home-cream-main: #f3f0e7;
+  --home-cream-light: #faf8f2;
+  --home-cream-navy: #17253b;
+  --home-cream-secondary: #60646c;
+  --home-cream-gold: #b88a3b;
+  --home-border-cream: rgba(184, 138, 59, 0.22);
+
+  /* ========================================================================
+     Agentic Liquid Glass Sidebar System (macOS Smoked Glass & Champagne Gold)
+     ======================================================================== */
+  --glass-base: rgba(15, 15, 14, 0.88);
+  --glass-secondary: rgba(28, 27, 24, 0.72);
+  --glass-elevated: rgba(49, 45, 38, 0.56);
+  --glass-border: rgba(255, 246, 229, 0.14);
+  --glass-border-highlight: rgba(245, 204, 131, 0.34);
+  --glass-inner-highlight: rgba(255, 255, 255, 0.10);
+  --glass-text: #f8f5ee;
+  --glass-text-secondary: #beb9b0;
+  --glass-text-muted: #88847d;
+
+  --gold-primary: #d5a64e;
+  --gold-soft: #e7bd70;
+  --gold-highlight: #f8d897;
+  --gold-deep: #976b2e;
+  --gold-glow: rgba(221, 173, 88, 0.22);
+  --gold-active-surface: rgba(210, 164, 76, 0.18);
+
+  --workspace-bg: #f5f2ea;
+  --workspace-elevated: #fbf9f3;
+  --workspace-text: #22232a;
+  --workspace-text-secondary: #747068;
+  --workspace-border: rgba(40, 35, 26, 0.10);
+
+  /* ========================================================================
+     Dashboard Overview Surface Tokens (Warm Ivory + Champagne Gold)
+     ======================================================================== */
+  --overview-card-bg: #fffefb;
+  --overview-card-secondary: #fbf8f1;
+  --overview-divider: rgba(36, 32, 25, 0.11);
+  --overview-soft-gold: #f7ead0;
+  --overview-text-primary: #1c2028;
+  --overview-text-secondary: #6c6b68;
+  --overview-spotlight-from: #141310;
+  --overview-spotlight-to: #1b1812;
 }

@@ -122,13 +122,13 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-canvas/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between gap-3 border-b border-[var(--overview-divider)] bg-[var(--workspace-bg)]/92 px-4 backdrop-blur-md sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] bg-surface text-ink-900 transition-colors hover:bg-surface-muted lg:hidden cursor-pointer"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] text-[var(--overview-text-primary)] transition-colors hover:bg-[var(--overview-card-secondary)] lg:hidden cursor-pointer"
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -140,25 +140,25 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
           >
             <Link
               href="/"
-              className="hidden text-xs font-medium text-[var(--text-muted)] transition-colors hover:text-ink-900 sm:inline"
+              className="hidden text-xs font-medium text-[var(--overview-text-secondary)] transition-colors hover:text-[var(--overview-text-primary)] xl:inline"
             >
               NIPRIX
             </Link>
             <ChevronRight
               aria-hidden="true"
-              className="hidden h-3.5 w-3.5 text-[var(--text-muted)] sm:inline"
+              className="hidden h-3.5 w-3.5 text-[var(--overview-text-secondary)]/60 xl:inline"
             />
             <Link
               href="/dashboard"
-              className="hidden text-xs font-medium text-[var(--text-muted)] transition-colors hover:text-ink-900 md:inline"
+              className="hidden text-xs font-medium text-[var(--overview-text-secondary)] transition-colors hover:text-[var(--overview-text-primary)] xl:inline"
             >
               Workspace
             </Link>
             <ChevronRight
               aria-hidden="true"
-              className="hidden h-3.5 w-3.5 text-[var(--text-muted)] md:inline"
+              className="hidden h-3.5 w-3.5 text-[var(--overview-text-secondary)]/60 xl:inline"
             />
-            <span className="truncate font-display text-sm font-semibold text-ink-900">
+            <span className="truncate font-display text-sm font-semibold text-[var(--overview-text-primary)]">
               {currentTitle}
             </span>
           </nav>
@@ -170,13 +170,13 @@ export function AppHeader({ onOpenMobileMenu }: AppHeaderProps) {
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Open quick search and navigation"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-default)] bg-surface px-2.5 text-xs text-[var(--text-muted)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:text-ink-900 sm:w-52 sm:justify-between cursor-pointer"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--overview-divider)] bg-[var(--overview-card-bg)] px-3 text-xs text-[var(--overview-text-secondary)] shadow-[0_1px_2px_rgba(36,32,25,0.04)] transition-colors hover:border-[#C9A66B]/55 hover:text-[var(--overview-text-primary)] sm:w-52 xl:w-60 sm:justify-between cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5 text-[var(--overview-text-secondary)]" />
               <span className="hidden sm:inline">Quick search...</span>
             </span>
-            <kbd className="hidden rounded border border-[var(--border-subtle)] bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] sm:inline-block">
+            <kbd className="hidden rounded-md border border-[var(--overview-divider)] bg-[var(--workspace-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--overview-text-secondary)] sm:inline-block">
               ⌘K
             </kbd>
           </button>
