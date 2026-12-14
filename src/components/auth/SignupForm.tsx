@@ -591,11 +591,11 @@ export function SignupForm() {
     <div className="space-y-5">
       <AuthProgress currentStep={progressStep} />
 
-      <div className="space-y-1 text-center">
-        <h2 className="font-serif text-[28px] font-normal leading-tight tracking-[-0.015em] text-[#10192A] sm:text-[34px]">
+      <div className="space-y-1.5 text-center">
+        <h2 className="font-serif text-[2rem] font-normal leading-[1.08] tracking-[-0.015em] text-[#10192A] sm:text-[2.35rem]">
           Create your organization
         </h2>
-        <p className="text-[13px] leading-relaxed text-[#646E82] sm:text-[13.5px]">
+        <p className="text-[13px] leading-relaxed text-[#5B6270] sm:text-[13.5px]">
           Set up your organization, create events, and manage registrations —
           all in one place.
         </p>
@@ -658,10 +658,10 @@ export function SignupForm() {
               aria-invalid={Boolean(errors.organizationName)}
               {...register("organizationName")}
               className={cn(
-                "h-10.5 w-full rounded-xl border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                "h-11 w-full rounded-[10px] border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                 errors.organizationName
                   ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                  : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                  : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
               )}
             />
           </div>
@@ -695,10 +695,10 @@ export function SignupForm() {
                 aria-invalid={Boolean(errors.email)}
                 {...register("email")}
                 className={cn(
-                  "h-10.5 w-full rounded-xl border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                  "h-11 w-full rounded-[10px] border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                   errors.email
                     ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                    : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                    : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
                 )}
               />
             </div>
@@ -733,10 +733,10 @@ export function SignupForm() {
                 })}
                 onFocus={handlePhoneFocus}
                 className={cn(
-                  "h-10.5 w-full rounded-xl border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                  "h-11 w-full rounded-[10px] border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                   errors.phone
                     ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                    : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                    : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
                 )}
               />
             </div>
@@ -770,10 +770,10 @@ export function SignupForm() {
               aria-invalid={Boolean(errors.description)}
               {...register("description")}
               className={cn(
-                "min-h-[82px] w-full resize-none rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-[13.5px] leading-relaxed text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                "min-h-[86px] w-full resize-none rounded-[10px] border bg-white py-2.5 pl-10 pr-3.5 text-[13.5px] leading-relaxed text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                 errors.description
                   ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                  : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                  : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
               )}
             />
           </div>
@@ -820,10 +820,10 @@ export function SignupForm() {
               aria-invalid={Boolean(errors.password)}
               {...register("password")}
               className={cn(
-                "h-10.5 w-full rounded-xl border bg-white pl-10 pr-11 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                "h-11 w-full rounded-[10px] border bg-white pl-10 pr-11 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                 errors.password
                   ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                  : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                  : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
               )}
             />
             <button
@@ -840,9 +840,13 @@ export function SignupForm() {
               )}
             </button>
           </div>
-          {errors.password && (
+          {errors.password ? (
             <p role="alert" className="text-xs font-medium text-[#B42318]">
               {errors.password.message}
+            </p>
+          ) : (
+            <p className="text-[11.5px] text-[#6E7789]">
+              Minimum 8 characters — use a mix of letters and numbers.
             </p>
           )}
         </div>
@@ -863,7 +867,11 @@ export function SignupForm() {
           whileHover={isBusy ? undefined : { y: -1 }}
           whileTap={isBusy ? undefined : { scale: 0.99 }}
           transition={MOTION_TRANSITION.spring}
-          className="mt-1 flex h-11.5 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1F2D7A] via-[#3448A8] to-[#5865C7] px-6 text-[14px] font-semibold text-white shadow-[0_12px_26px_-10px_rgba(31,45,122,0.55)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#465BC5] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+          style={{
+            background:
+              "linear-gradient(90deg, #1E287A 0%, #313C8E 56%, #5C5296 100%)",
+          }}
+          className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-[12px] px-6 text-[14.5px] font-semibold text-white shadow-[0_14px_28px_-10px_rgba(30,40,122,0.52)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E3C96] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
         >
           {stage === "creating_account" ? (
             <>

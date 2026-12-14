@@ -120,22 +120,22 @@ export function OrganizationLogoUpload({
           }}
           onDrop={handleDrop}
           className={cn(
-            "group relative flex min-h-[104px] w-full items-center justify-center overflow-hidden rounded-xl border-[1.5px] border-dashed px-4 py-4 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-600/35",
+            "group relative flex min-h-[116px] w-full items-center justify-center overflow-hidden rounded-[12px] border-[1.5px] border-dashed px-4 py-5 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E3C96]/35",
             isDragging
-              ? "border-[#465BC5] bg-[#EEF1FA]/75"
+              ? "border-[#2E3C96] bg-[#EEF1FA]/80"
               : error
                 ? "border-[#D95D4B] bg-[#FEF3F2]/50"
-                : "border-[#D7D2C8] bg-[#FAF8F4]/70 hover:border-[#465BC5]/70 hover:bg-[#F5F2EB]/90",
+                : "border-[#CECAC2] bg-[#FAF9F7] hover:border-[#313C8E]/75 hover:bg-[#F5F2EB]",
             disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
           )}
         >
-          {/* Subtle decorative image watermark on right matching reference */}
+          {/* Subtle diagonal translucent picture watermark matching reference */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute right-6 top-1/2 hidden -translate-y-1/2 rotate-6 opacity-[0.07] sm:block"
+            className="pointer-events-none absolute right-8 top-1/2 hidden -translate-y-1/2 rotate-[10deg] opacity-[0.09] sm:block"
           >
-            <div className="flex h-16 w-20 items-center justify-center rounded-xl bg-[#465BC5]">
-              <ImageIcon className="h-8 w-8 text-white" />
+            <div className="flex h-[74px] w-[96px] items-center justify-center rounded-2xl bg-[#5A628E]">
+              <ImageIcon className="h-9 w-9 text-white" />
             </div>
           </div>
 

@@ -20,23 +20,23 @@ export function AuthProgress({ currentStep }: AuthProgressProps) {
     currentStep === 1 ? "0%" : currentStep === 2 ? "50%" : "100%";
 
   return (
-    <nav aria-label="Onboarding progress" className="mx-auto w-full max-w-[360px]">
-      <div className="relative flex items-start justify-between">
-        {/* Background track */}
+    <nav aria-label="Onboarding progress" className="mx-auto w-full max-w-[380px]">
+      <div className="relative grid grid-cols-3 items-start">
+        {/* Background track aligned strictly between column 1 center and column 3 center */}
         <div
           aria-hidden="true"
-          className="absolute left-[18px] right-[18px] top-[11px] h-[2px] rounded-full bg-[#E3DFD7]"
+          className="absolute left-[16.6667%] right-[16.6667%] top-[10px] h-[1.5px] rounded-full bg-[#DCD8CF]"
         />
-        {/* Active cobalt progress track */}
+        {/* Active deep royal-navy progress track */}
         <div
           aria-hidden="true"
-          className="absolute left-[18px] right-[18px] top-[11px] h-[2px] overflow-hidden rounded-full"
+          className="absolute left-[16.6667%] right-[16.6667%] top-[10px] h-[1.5px] overflow-hidden rounded-full"
         >
           <motion.div
             initial={false}
             animate={{ width: progressPercent }}
             transition={MOTION_TRANSITION.smooth}
-            className="h-full rounded-full bg-[#3649AC]"
+            className="h-full rounded-full bg-[#223494]"
           />
         </div>
 
@@ -48,31 +48,24 @@ export function AuthProgress({ currentStep }: AuthProgressProps) {
             <div
               key={step.id}
               aria-current={isActive ? "step" : undefined}
-              className="relative z-10 flex flex-col items-center gap-1.5"
+              className="relative z-10 flex flex-col items-center gap-1.5 text-center"
             >
               <div
                 className={cn(
-                  "flex h-[22px] w-[22px] items-center justify-center rounded-full transition-colors duration-200",
+                  "flex h-[20px] w-[20px] items-center justify-center rounded-full transition-colors duration-200",
                   isActive &&
-                    "bg-[#2B3E9E]/15 ring-2 ring-[#2B3E9E]/25",
-                  isCompleted && "bg-[#2B3E9E] text-white",
+                    "border-[5px] border-[#223494] bg-white shadow-[0_0_0_3px_rgba(34,52,148,0.12)]",
+                  isCompleted && "bg-[#223494] text-white",
                   !isActive &&
                     !isCompleted &&
-                    "border border-[#C9C4BA] bg-white"
+                    "border-[1.5px] border-[#CBC7BE] bg-white"
                 )}
               >
                 {isCompleted ? (
                   <Check className="h-3 w-3 stroke-[2.5]" />
-                ) : (
-                  <span
-                    className={cn(
-                      "rounded-full",
-                      isActive
-                        ? "h-2.5 w-2.5 bg-[#2B3E9E] ring-4 ring-[#2B3E9E]"
-                        : "h-1.5 w-1.5 bg-[#9AA2B1]"
-                    )}
-                  />
-                )}
+                ) : !isActive ? (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#737A8A]" />
+                ) : null}
               </div>
 
               <span
@@ -81,8 +74,8 @@ export function AuthProgress({ currentStep }: AuthProgressProps) {
                   isActive
                     ? "font-semibold text-[#10192A]"
                     : isCompleted
-                      ? "font-medium text-[#2B3E9E]"
-                      : "font-normal text-[#6A7487]"
+                      ? "font-medium text-[#223494]"
+                      : "font-normal text-[#6B7282]"
                 )}
               >
                 {step.label}

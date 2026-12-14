@@ -226,16 +226,16 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
   };
 
   return (
-    <div className="space-y-6 py-2">
+    <div className="space-y-6 py-1">
       <div className="space-y-1.5 text-center">
-        <span className="inline-flex items-center rounded-full border border-[#E5E0D7] bg-[#FAF8F4] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#465BC5]">
+        <span className="inline-flex items-center rounded-full border border-[#E5E0D7] bg-[#FAF8F4] px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#27378C]">
           Organizer Access
         </span>
-        <h2 className="pt-1 font-serif text-[30px] font-normal leading-tight tracking-[-0.015em] text-[#10192A] sm:text-[36px]">
-          Sign in to your workspace
+        <h2 className="pt-1 font-serif text-[2rem] font-normal leading-[1.08] tracking-[-0.015em] text-[#10192A] sm:text-[2.35rem]">
+          Welcome back
         </h2>
-        <p className="text-[13.5px] leading-relaxed text-[#646E82]">
-          Access your organization profile, event programs, and registration
+        <p className="text-[13px] leading-relaxed text-[#5B6270] sm:text-[13.5px]">
+          Sign in to manage your organization profile, events, and registration
           operations.
         </p>
       </div>
@@ -311,10 +311,10 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
               aria-invalid={Boolean(errors.email)}
               {...register("email")}
               className={cn(
-                "h-11 w-full rounded-xl border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                "h-11 w-full rounded-[10px] border bg-white pl-10 pr-3.5 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                 errors.email
                   ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                  : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                  : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
               )}
             />
           </div>
@@ -346,10 +346,10 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
               aria-invalid={Boolean(errors.password)}
               {...register("password")}
               className={cn(
-                "h-11 w-full rounded-xl border bg-white pl-10 pr-11 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
+                "h-11 w-full rounded-[10px] border bg-white pl-10 pr-11 text-[13.5px] text-[#10192A] shadow-[0_1px_2px_rgba(16,25,42,0.03)] transition-all placeholder:text-[#98A0B0] focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-[#F5F2EB]/60",
                 errors.password
                   ? "border-[#D95D4B] focus-visible:border-[#D95D4B] focus-visible:ring-[#D95D4B]/20"
-                  : "border-[#DDD7CC] focus-visible:border-[#465BC5] focus-visible:ring-[#465BC5]/18"
+                  : "border-[#DCD7CD] focus-visible:border-[#2E3C96] focus-visible:ring-[#2E3C96]/18"
               )}
             />
             <button
@@ -379,7 +379,11 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
           whileHover={isBusy ? undefined : { y: -1 }}
           whileTap={isBusy ? undefined : { scale: 0.99 }}
           transition={MOTION_TRANSITION.spring}
-          className="mt-2 flex h-11.5 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1F2D7A] via-[#3448A8] to-[#5865C7] px-6 text-[14px] font-semibold text-white shadow-[0_12px_26px_-10px_rgba(31,45,122,0.55)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#465BC5] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+          style={{
+            background:
+              "linear-gradient(90deg, #1E287A 0%, #313C8E 56%, #5C5296 100%)",
+          }}
+          className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-[12px] px-6 text-[14.5px] font-semibold text-white shadow-[0_14px_28px_-10px_rgba(30,40,122,0.52)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E3C96] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
         >
           {statusState === "authenticating" ? (
             <>
@@ -393,7 +397,7 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
             </>
           ) : (
             <>
-              Sign in to Workspace
+              Sign In
               <ArrowRight className="h-4 w-4" />
             </>
           )}
@@ -405,9 +409,9 @@ export function LoginForm({ initialErrorCode }: LoginFormProps) {
           New to NIPRIX?{" "}
           <Link
             href="/signup"
-            className="font-semibold text-[#2B3E9E] transition-colors hover:text-[#1F2D7A] hover:underline underline-offset-4"
+            className="font-semibold text-[#27378C] transition-colors hover:text-[#1E287A] hover:underline underline-offset-4"
           >
-            Create an organization
+            Create Organization
           </Link>
         </p>
       </div>
